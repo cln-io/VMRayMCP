@@ -169,15 +169,40 @@ export function registerTools(server: McpServer, tools: readonly AnyTool[], base
   const { caller, deps, trace } = base;
   const cfg = deps.config;
 
-  const audit = (def: AnyTool, args: unknown, outcome: AuditOutcome, ms: number, code?: string, detail?: Record<string, unknown> | null): void => {
+  const audited = (def: AnyTool): boolean => def.kind !== 'read' || (TOOL_GROUPS[def.group] as GroupSpec).audit;
+
+  /**
+   * The audit trail of one call. For an audited tool the row is written as `attempt` BEFORE the upstream call
+   * (begin(); a failure refuses the call) and turned into the outcome after (end()); a refusal before begin() is
+   * one row with its outcome. Every call (audited or not) also gets one audit LOG line.
+   */
+  const auditTrail = (def: AnyTool, args: unknown): { begin: () => boolean; end: (outcome: Exclude<AuditOutcome, 'attempt'>, ms: number, code?: string, detail?: Record<string, unknown> | null, row?: boolean) => void } => {
     const digest = argsDigest(args);
-    log.audit.info('tool call', { tool: def.name, kind: def.kind, group: def.group, actor: caller.username, args_digest: digest, outcome, ...(code ? { code } : {}), ms });
-    if (def.kind === 'read' && !(TOOL_GROUPS[def.group] as GroupSpec).audit) return;
-    try {
-      deps.store.audit.write({ actor: caller.username, actorSub: caller.sub, tool: def.name, kind: def.kind, group: def.group, argsDigest: digest, outcome, code: code ?? null, ms, detail: detail ?? null });
-    } catch (e) {
-      log.audit.error('audit row could not be written', { tool: def.name, error: e instanceof Error ? e.name : 'unknown' });
-    }
+    let attemptId: number | null = null;
+    const base = { actor: caller.username, actorSub: caller.sub, tool: def.name, kind: def.kind, group: def.group, argsDigest: digest };
+    return {
+      begin: () => {
+        if (!audited(def)) return true;
+        try {
+          attemptId = deps.store.audit.write({ ...base, outcome: 'attempt', ms: 0 });
+          return true;
+        } catch (e) {
+          log.audit.error('audit attempt row could not be written: call refused, VMRay not contacted', { tool: def.name, error: e instanceof Error ? e.name : 'unknown' });
+          return false;
+        }
+      },
+      end: (outcome, ms, code, detail, row = true) => {
+        log.audit.info('tool call', { tool: def.name, kind: def.kind, group: def.group, actor: caller.username, args_digest: digest, outcome, ...(code ? { code } : {}), ms });
+        if (!audited(def) || !row) return;
+        try {
+          if (attemptId !== null) deps.store.audit.finish(attemptId, outcome, ms, code ?? null, detail ?? null);
+          else deps.store.audit.write({ ...base, outcome, code: code ?? null, ms, detail: detail ?? null });
+        } catch (e) {
+          // The call already happened: it cannot be undone. The row stays at `attempt` (or is missing): say so loudly.
+          log.audit.error('AUDIT OUTCOME NOT RECORDED: the call ran but its outcome row could not be written', { tool: def.name, attempt_id: attemptId, outcome, error: e instanceof Error ? e.name : 'unknown' });
+        }
+      },
+    };
   };
 
   for (const def of toolsFor(caller, tools, deps)) {
@@ -196,10 +221,11 @@ export function registerTools(server: McpServer, tools: readonly AnyTool[], base
       const started = Date.now();
       trace.tool = def.name;
       const args = { ...((rawArgs ?? {}) as Record<string, unknown>) };
-      const fail = (e: ToolError, outcome: AuditOutcome): CallToolResult => {
+      const trail = auditTrail(def, args);
+      const fail = (e: ToolError, outcome: Exclude<AuditOutcome, 'attempt'>, row = true): CallToolResult => {
         trace.outcome = outcome;
         trace.code = e.code;
-        audit(def, args, outcome, Date.now() - started, e.code);
+        trail.end(outcome, Date.now() - started, e.code, null, row);
         return textResult({
           error: e.code, message: e.message, retryable: e.retryable,
           ...(e.retryAfterSec !== undefined ? { retry_after_sec: e.retryAfterSec } : {}),
@@ -219,6 +245,8 @@ export function registerTools(server: McpServer, tools: readonly AnyTool[], base
       const parsed = def.input.safeParse(args);
       if (!parsed.success) return fail(new ToolError('invalid_argument', describeIssues(parsed.error)), 'refused');
       const validArgs = parsed.data as Record<string, unknown>;
+      // Fail closed: no audit attempt row, no upstream call
+      if (!trail.begin()) return fail(new ToolError('audit_unavailable', `${def.name} was not attempted: the audit record could not be written; retry shortly`, true), 'refused', false);
 
       const timeoutMs = Math.min(def.timeoutMs ?? cfg.mcp.toolTimeoutMs, 600_000);
       const ac = new AbortController();
@@ -252,7 +280,7 @@ export function registerTools(server: McpServer, tools: readonly AnyTool[], base
           fitBudget(json, keys, k => `call ${def.name} again asking for less of "${k}" (a smaller limit, or the next offset / before_id)`, cfg.mcp.replyBudgetBytes);
         }
         trace.outcome = 'ok';
-        audit(def, args, 'ok', Date.now() - started, undefined, auditDetail(json));
+        trail.end('ok', Date.now() - started, undefined, auditDetail(json));
         return textResult(json, false, extra);
       } catch (caught) {
         const e = isToolError(caught) ? caught

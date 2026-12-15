@@ -1,0 +1,31 @@
+# Example only: copy, adapt, and keep real values out of the repository.
+services:
+  vmray-mcp:
+    image: vmray-mcp:latest
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      VMRAY_API_KEY: /run/secrets/vmray_api_key
+      VMRAY_MCP_SELFTEST_TOKEN: /run/secrets/vmray_mcp_selftest_token
+    secrets:
+      - vmray_api_key
+      - vmray_mcp_selftest_token
+    volumes:
+      - vmray_mcp_data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+secrets:
+  vmray_api_key:
+    file: ./secrets/vmray_api_key
+  vmray_mcp_selftest_token:
+    file: ./secrets/vmray_mcp_selftest_token
+
+volumes:
+  vmray_mcp_data:

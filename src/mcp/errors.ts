@@ -22,6 +22,7 @@ export const ERROR_CODES = {
   upstream_rejected: 'VMRay rejected the request as invalid; do not resend it unchanged',
   upstream_too_large: 'the VMRay reply was larger than this server\'s byte cap; ask for less (a narrower filter or a smaller part)',
   timeout: 'no complete answer in time; retryable',
+  audit_unavailable: 'the audit record could not be written, so this change was not attempted (VMRay was not contacted); retry shortly',
   internal_error: 'a bug in this server; not retryable',
 } as const;
 

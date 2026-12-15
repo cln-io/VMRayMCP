@@ -7,7 +7,8 @@
  *
  * The env var table lives in docs/CONTRACT.md §9 and .env.example; keep the three in step.
  */
-import { enableVar, GROUP_NAMES, isToolGroup, scopeVar, TOOL_GROUPS, userGroupVar, type ToolGroup } from './groups.js';
+import { enableVar, GROUP_NAMES, scopeVar, TOOL_GROUPS, userGroupVar, type ToolGroup } from './groups.js';
+import { unknownServerVars } from './env-vars.js';
 import { getOAuthProtectedResourceMetadataUrl } from '@modelcontextprotocol/server';
 import { readSecret } from './secrets.js';
 
@@ -262,11 +263,8 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (/\s/.test(v)) errors.push(`${name} must be one scope name`);
     return v;
   };
-  // A switch for a group that does not exist (a typo, or a retired name) fails closed instead of being ignored
-  for (const name of Object.keys(env)) {
-    const m = /^VMRAY_MCP_(ENABLE|SCOPE|USER_GROUP)_([A-Z0-9_]+)$/.exec(name);
-    if (m && !isToolGroup(m[2].toLowerCase())) errors.push(`${name} names no tool group (groups: ${GROUP_NAMES.join(', ')})`);
-  }
+  // Fail closed: an unknown VMRAY_MCP_* variable (retired name, typo) is an error, named but never echoed
+  for (const name of unknownServerVars(env)) errors.push(`${name} is not a setting of this server (retired name or typo?); remove or rename it`);
   const features: FeatureConfig = {
     groups: Object.fromEntries(GROUP_NAMES.map(g => [g, {
       enabled: boolSetting(env, enableVar(g), TOOL_GROUPS[g].default, errors),

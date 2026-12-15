@@ -4,8 +4,11 @@
  * Three tables, one owner each:
  *   cache_objects  finished VMRay objects (src/cache/cache.ts: the cacheability rule lives there)
  *   history        what was fetched / submitted / changed through this server (src/cache/history.ts)
- *   audit          one row per call of a NON-read tool, refusals included (src/cache/audit.ts)
- * Schema changes: bump SCHEMA_VERSION and add a step to MIGRATIONS (never edit an existing step).
+ *   audit          one row per call of a non-read / audited tool, written BEFORE the upstream call (src/cache/audit.ts)
+ *
+ * Schema changes: bump SCHEMA_VERSION and add a NEW numbered step to MIGRATIONS.
+ * Migration 1 was edited in place while nothing was released (the audit `tool_group` column). From the first
+ * release on, a migration body is NEVER edited: deployed databases have already run it.
  */
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';

@@ -19,6 +19,7 @@ A failed call returns `isError: true` with `{ error, message, retryable, retry_a
 | `upstream_rejected` | VMRay said the request is invalid (`detail.vmray_message`) | do not resend unchanged |
 | `upstream_too_large` | the reply is larger than the server accepts | ask for less |
 | `timeout` | no complete answer in time | retry once |
+| `audit_unavailable` | the server could not record the change, so it did not attempt it | retry shortly; nothing was sent to VMRay |
 | `internal_error` | a bug in this server | report it |
 
 An outage is never "nothing found": when `upstream_unavailable` or `timeout` comes back, say the data could not be

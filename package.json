@@ -17,7 +17,8 @@
     "lint": "eslint",
     "lint:fix": "eslint --fix",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "verify": "npm run typecheck && npm run lint && npm test"
+    "verify": "npm run typecheck && npm run lint && npm test",
+    "gen:groups": "tsx scripts/gen-groups.ts"
   },
   "license": "UNLICENSED",
   "dependencies": {

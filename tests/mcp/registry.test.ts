@@ -77,9 +77,14 @@ describe('tool groups', () => {
     expect(() => validateTools([{ ...probe('tags'), kind: 'read' }])).toThrow(/kind/);
   });
 
-  it('an env switch naming an unknown group (or a retired one) is a configuration error', () => {
-    const cfg = readConfig({ ...testEnv({ jwksUrl: 'http://127.0.0.1:1/jwks' } as never, 'http://127.0.0.1:2'), VMRAY_MCP_ENABLE_MANAGE: 'true' });
-    expect(cfg.errors.join(' ')).toMatch(/VMRAY_MCP_ENABLE_MANAGE names no tool group/);
+  it('any unknown VMRAY_MCP_ variable (retired gate name, typo) is a configuration error naming it, not its value', () => {
+    const env = testEnv({ jwksUrl: 'http://127.0.0.1:1/jwks' } as never, 'http://127.0.0.1:2');
+    expect(readConfig(env).errors).toEqual([]);
+    for (const name of ['VMRAY_MCP_ENABLE_MANAGE', 'VMRAY_MCP_SUBMIT_SCOPE', 'VMRAY_MCP_SUBMIT_GROUP', 'VMRAY_MCP_MANAGE_SCOPE', 'VMRAY_MCP_ENABEL_DELETE']) {
+      const cfg = readConfig({ ...env, [name]: 'value-xyz' });
+      expect(cfg.errors.join(' ')).toContain(name);
+      expect(cfg.errors.join(' ')).not.toContain('value-xyz');
+    }
     const typo = readConfig({ ...testEnv({ jwksUrl: 'http://127.0.0.1:1/jwks' } as never, 'http://127.0.0.1:2'), VMRAY_MCP_ENABLE_SUBMIT: 'maybe' });
     expect(typo.errors.join(' ')).toMatch(/not a boolean/);
   });
@@ -93,7 +98,10 @@ describe('registry behaviour', () => {
   let h: Harness;
   let token: string;
   beforeAll(async () => {
-    h = await startHarness({ MCP_REPLY_BUDGET_BYTES: '4096', VMRAY_MCP_ENABLE_DELETE: 'true' }, { tools: [...BEHAVIOUR, probe('delete')] });
+    const deleteUpstream = defineTool({ name: 'delete_upstream', title: 't', description: 'd', group: 'delete', kind: 'manage', destructive: true,
+      input: z.object({ sample_id: z.number().int() }),
+      handler: async (ctx, args) => { await ctx.vmray.getJson('/rest/system_info', 'object'); return { sample_id: args.sample_id }; } });
+    h = await startHarness({ MCP_REPLY_BUDGET_BYTES: '4096', VMRAY_MCP_ENABLE_DELETE: 'true' }, { tools: [...BEHAVIOUR, probe('delete'), deleteUpstream] });
     token = await h.token();
   });
   afterAll(async () => { await h.close(); });
@@ -147,6 +155,35 @@ describe('registry behaviour', () => {
     const rows = h.store.audit.list({ limit: 5 }).rows;
     expect(rows.map(r => r.outcome)).toEqual(['ok', 'refused']);
     expect(rows[0]).toMatchObject({ tool: 'delete_probe', kind: 'manage', tool_group: 'delete', detail: { sample_id: 4 } });
+  });
+
+  it('fails closed when the audit attempt row cannot be written: refused, VMRay not contacted', async () => {
+    const write = h.store.audit.write.bind(h.store.audit);
+    h.store.audit.write = () => { throw new Error('disk full'); };
+    h.fake.reset();
+    try {
+      const r = await h.callTool(token, 'delete_upstream', { sample_id: 4, confirm: true });
+      expect(r.json).toMatchObject({ error: 'audit_unavailable', retryable: true });
+      expect(h.fake.requests).toHaveLength(0);
+    } finally { h.store.audit.write = write; }
+  });
+
+  it('writes the attempt before the upstream call, and logs loudly when the outcome cannot be recorded', async () => {
+    h.store.db.exec('DELETE FROM audit');
+    let seenAtCall: string[] = [];
+    h.fake.route('GET', '/rest/system_info', () => {
+      seenAtCall = h.store.audit.list({ limit: 5 }).rows.map(r => r.outcome);
+      return { body: { result: 'ok', data: { version: '1' } } };
+    });
+    const finish = h.store.audit.finish.bind(h.store.audit);
+    h.store.audit.finish = () => { throw new Error('disk full'); };
+    try {
+      const r = await h.callTool(token, 'delete_upstream', { sample_id: 4, confirm: true });
+      expect(r.isError).toBe(false);
+      expect(seenAtCall).toEqual(['attempt']);
+      expect(h.store.audit.list({ limit: 5 }).rows[0].outcome).toBe('attempt');
+      expect(allLogText()).toContain('AUDIT OUTCOME NOT RECORDED');
+    } finally { h.store.audit.finish = finish; h.fake.reset(); }
   });
 
   it('returns image content blocks beside the JSON', async () => {
