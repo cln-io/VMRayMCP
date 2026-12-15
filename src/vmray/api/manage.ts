@@ -1,9 +1,9 @@
 /**
  * Manage endpoints (groups `tags`, `delete`). Every call here CHANGES VMRay state and is never retried.
  *
- *  - POST   /rest/{analysis|submission}/{id}/tag/{tag}   add a tag (vendor code: XSOAR pack; reply `{result:"ok"}`)
+ *  - POST   /rest/{analysis|submission}/{id}/tag/{tag}   add a tag (vendor code: one of its integrations; reply `{result:"ok"}`)
  *  - DELETE /rest/{analysis|submission}/{id}/tag/{tag}   remove a tag (vendor code)
- *  - DELETE /rest/submission/{id}                         delete a submission (THIRD-PARTY code only: Netskope;
+ *  - DELETE /rest/submission/{id}                         delete a submission (THIRD-PARTY code only, one client;
  *    what else VMRay removes with it is undocumented; not verified against a live instance)
  *  - GET    /rest/analysis/{id}                           read before acting (free)
  *

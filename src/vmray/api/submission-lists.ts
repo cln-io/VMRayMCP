@@ -3,7 +3,7 @@
  *  - GET /rest/submission[?submission_sample_id= | ?submission_parent_submission_id=]   (V; parent filter ≥ 4.2.0)
  *  - GET /rest/submission/search?query=<expr>   expressions `url like "<v>"` (V) and `url == "<v>"` (T). The query is
  *    ALWAYS built here from a URL value (quotes and backslashes escaped), never taken from a caller;
- *  - GET /rest/submission/finish_time/{from}~{to}[?submission_verdict=]   (T, Netskope only: a 404 / 405 means
+ *  - GET /rest/submission/finish_time/{from}~{to}[?submission_verdict=]   (T, one third-party client only: a 404 / 405 means
  *    the deployment does not offer it). Times `YYYY-MM-DDTHH:MM:SS`, zone-less = UTC.
  * Every list goes through listBounded (always `_limit`, continuations within a ceiling).
  */

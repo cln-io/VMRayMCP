@@ -1,7 +1,7 @@
 /**
  * The analysis summary (summary_v2.json, fallback summary.json) → a BOUNDED digest of fixed sections.
  *
- * Shapes (research/vmray-manage-endpoints.md §1.4; the vendor's v2 → v1 converter in the Splunk SOAR app):
+ * Shapes (research/vmray-manage-endpoints.md §1.4; the vendor's own v2 → v1 converter in one of its integrations):
  *   v2: reference-based. Top-level collections keyed by id (`files.file_0`, `domains.domain_0`, `processes.process_0`,
  *       `vti.matches.<id>`, `mitre_attack.v4.techniques.<id>`), cross-links as `{ _type: "reference", path: [...] }`
  *       in `ref_*` fields; `analysis_metadata` holds the run's facts; `remarks` errors / warnings.
