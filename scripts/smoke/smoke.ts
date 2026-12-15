@@ -36,8 +36,9 @@ const N = {
   net: 'vmraymcp-smoke-net', vol: 'vmraymcp-smoke-data',
   server: 'vmraymcp-smoke-server', vmray: 'vmraymcp-smoke-vmray', idp: 'vmraymcp-smoke-idp',
   badcfg: 'vmraymcp-smoke-badcfg', live: 'vmraymcp-smoke-livecheck',
+  diag: 'vmraymcp-smoke-diag', diagcli: 'vmraymcp-smoke-diagcli',
 };
-const P = { server: 39300, vmrayTls: 39301, vmrayCtl: 39302, idpCtl: 39303, badcfg: 39304 };
+const P = { server: 39300, vmrayTls: 39301, vmrayCtl: 39302, idpCtl: 39303, badcfg: 39304, diag: 39305 };
 const TOOL_TIMEOUT_MS = 20_000;
 
 const args = new Set(process.argv.slice(2));
@@ -81,7 +82,7 @@ function docker(argv: string[], opts: { input?: Buffer; allowFail?: boolean } = 
 
 /** Removes only this smoke's own objects (every name starts with vmraymcp-smoke). */
 function cleanup(opts: { volume: boolean }): void {
-  for (const c of [N.server, N.vmray, N.idp, N.badcfg, N.live]) docker(['rm', '-f', c], { allowFail: true });
+  for (const c of [N.server, N.vmray, N.idp, N.badcfg, N.live, N.diag, N.diagcli]) docker(['rm', '-f', c], { allowFail: true });
   docker(['network', 'rm', N.net], { allowFail: true });
   if (opts.volume) docker(['volume', 'rm', N.vol], { allowFail: true });
 }
@@ -242,14 +243,17 @@ function makeTls(): void {
 }
 
 let selftestToken = '';
+let diagToken = '';
 function makeSecrets(): void {
   const dir = join(WORK, 'secrets');
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   selftestToken = randomBytes(24).toString('hex');
+  diagToken = randomBytes(24).toString('hex');
   writeFileSync(join(dir, 'vmray_api_key'), `${API_KEY}\n`);
   writeFileSync(join(dir, 'selftest_token'), `${selftestToken}\n`);
-  for (const f of ['vmray_api_key', 'selftest_token']) chmodSync(join(dir, f), 0o644);
+  writeFileSync(join(dir, 'diagnose_token'), `${diagToken}\n`);
+  for (const f of ['vmray_api_key', 'selftest_token', 'diagnose_token']) chmodSync(join(dir, f), 0o644);
   chmodSync(dir, 0o755);
 }
 
@@ -551,6 +555,14 @@ async function runOne(): Promise<void> {
     expect(leaked.length === 0, `found: ${leaked.join(', ')}`);
     return `${logsOf(N.server).lines.length} lines checked`;
   });
+  await check('D1', '/diagnose off by default: every path 404', async () => {
+    const paths: Array<[string, string]> = [['GET', '/diagnose'], ['GET', '/diagnose/api/summary'], ['GET', '/diagnose/assets/diagnose.js'], ['POST', '/diagnose/login'], ['GET', '/diagnose/api/report']];
+    for (const [m, p] of paths) {
+      const r = await request(P.server, m, p, { Authorization: `Bearer ${'x'.repeat(40)}` }, m === 'POST' ? '' : undefined);
+      expect(r.status === 404, `${m} ${p} → ${r.status}`);
+    }
+    return `${paths.length} paths 404`;
+  });
 }
 
 async function runTwo(): Promise<void> {
@@ -647,6 +659,134 @@ async function runTwo(): Promise<void> {
   });
 }
 
+/** The diagnose CLI in a container: exit code + stdout/stderr. */
+function cliIn(args: string[], opts: { input?: string } = {}): { code: number; out: string } {
+  const r = spawnSync('docker', args, { input: opts.input, maxBuffer: 64 * 1024 * 1024 });
+  return { code: r.status ?? -1, out: `${r.stdout?.toString() ?? ''}${r.stderr?.toString() ?? ''}` };
+}
+
+async function runDiagnose(): Promise<void> {
+  run = 'diagnose (page, API, CLI)';
+  process.stdout.write(`\n== ${run}\n`);
+  const env = {
+    ...SERVER_ENV, VMRAY_MCP_DIAGNOSE_ENABLED: 'true', VMRAY_MCP_DIAGNOSE_TOKEN: '/run/secrets/diagnose_token',
+    VMRAY_MCP_ENABLE_SUBMIT: 'true', VMRAY_MCP_DB_PATH: '/tmp/diag.db',
+  };
+  startServer(N.diag, P.diag, env, { volume: false });
+  await waitFor('healthz', async () => (await healthz(P.diag))?.mcp_configured === true, 30_000);
+  const exec = (cmd: string[], input?: string) => cliIn(['exec', ...(input !== undefined ? ['-i'] : []), N.diag, 'node', 'dist/cli/index.js', ...cmd], { input });
+  const auth = { Authorization: `Bearer ${diagToken}` };
+  const token = await mint();
+  const secrets = (): string[] => [selftestToken, diagToken];
+
+  await check('D2', 'sign-in form → session cookie: __Host-, HttpOnly, SameSite=Strict, Secure; a wrong token 401', async () => {
+    const page = await request(P.diag, 'GET', '/diagnose');
+    expect(page.status === 200 && page.text.includes('action="/diagnose/login"'), `login page ${page.status}`);
+    const origin = `http://127.0.0.1:${P.diag}`;
+    const form = (t: string) => request(P.diag, 'POST', '/diagnose/login', { Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded' }, `token=${encodeURIComponent(t)}`);
+    const bad = await form('w'.repeat(40));
+    expect(bad.status === 401 && !bad.headers['set-cookie'], `wrong token ${bad.status}`);
+    const good = await form(diagToken);
+    const cookie = String((good.headers['set-cookie'] as string[] | undefined)?.[0] ?? '');
+    expect(good.status === 303, `login ${good.status}`);
+    for (const flag of ['__Host-vmray_diag=', 'HttpOnly', 'SameSite=Strict', 'Secure', 'Path=/']) expect(cookie.includes(flag), `cookie lacks ${flag}: ${cookie.replace(/=[^;]+/, '=…')}`);
+    expect(!cookie.includes(diagToken), 'cookie carries the token');
+    const api = await request(P.diag, 'GET', '/diagnose/api/summary?network=0', { Cookie: cookie.split(';')[0] });
+    expect(api.status === 200, `summary with the cookie ${api.status}`);
+    const csp = String(page.headers['content-security-policy'] ?? '');
+    expect(csp.includes("script-src 'self'") && csp.includes("frame-ancestors 'none'"), `CSP ${csp}`);
+    return 'wrong 401; 303 + __Host- cookie with HttpOnly, SameSite=Strict, Secure; CSP set';
+  });
+
+  let okId = '';
+  await check('D3', 'X-Request-Id on /mcp responses; the same id on that request\'s log lines', async () => {
+    const r = await mcp(P.diag, 'tools/call', { name: 'get_sample', arguments: { hash: SAMPLE_SHA256 } }, token);
+    okId = String(r.res.headers['x-request-id'] ?? '');
+    expect(/^[0-9a-f]{16}$/.test(okId), `X-Request-Id ${okId}`);
+    const refused = await mcp(P.diag, 'tools/list', {}, null, { 'X-Request-Id': 'client-chosen' });
+    const rid = String(refused.res.headers['x-request-id'] ?? '');
+    expect(/^[0-9a-f]{16}$/.test(rid) && rid !== 'client-chosen', `refused request id ${rid}`);
+    const mine = logsOf(N.diag).lines.filter(l => l.request_id === okId);
+    expect(mine.some(l => l.msg === 'request') && mine.some(l => l.ch === 'audit'), `lines with ${okId}: ${mine.map(l => `${l.ch}:${l.msg}`).join(', ')}`);
+    expect(logsOf(N.diag).lines.some(l => l.request_id === rid && l.msg === 'request refused'), 'refusal line without the id');
+    return `${mine.length} log lines carry ${okId}; refusal ${rid} too; a client's id is never adopted`;
+  });
+
+  await check('D4', 'CLI in the container: doctor --quick exits 0 on a healthy server', () => {
+    const r = exec(['doctor', '--quick']);
+    expect(r.code === 0, `exit ${r.code}: ${r.out.slice(-400)}`);
+    return r.out.split('\n').find(l => l.includes('OVERALL'))?.trim() ?? 'exit 0';
+  });
+
+  // traffic for the diagnosis: not found, refused sign-ins, an HTML page with 200, a quota refusal
+  await mcp(P.diag, 'tools/call', { name: 'get_sample', arguments: { hash: UNKNOWN_SHA256 } }, token);
+  await mcp(P.diag, 'tools/list', {}, await mint({ expSec: -600 }));
+  await mcp(P.diag, 'tools/list', {}, await mint({ claims: { groups: ['interns'] } }));
+  await fakeMode('html200');
+  try { await mcp(P.diag, 'tools/call', { name: 'get_sample', arguments: { sample_id: 1201 } }, token); } finally { await fakeMode('normal'); }
+  await fakeMode('quota');
+  try { await mcp(P.diag, 'tools/call', { name: 'submit_url', arguments: { url: 'https://new.example.test/smoke-diag', confirm: true } }, token); } finally { await fakeMode('normal'); }
+
+  await check('D5', 'summary / logs / events / activity / refusals / report / env answer, with none of the planted secrets', async () => {
+    const paths = ['/diagnose/api/summary?network=1', '/diagnose/api/logs?limit=5000', '/diagnose/api/events?limit=5000', '/diagnose/api/activity', '/diagnose/api/refusals', '/diagnose/api/report', '/diagnose/api/env'];
+    const got: Record<string, Res> = {};
+    for (const p of paths) {
+      const r = await request(P.diag, 'GET', p, auth);
+      expect(r.status === 200, `${p} → ${r.status}`);
+      const leaked = secretsIn(r.text, secrets());
+      expect(leaked.length === 0, `${p} leaks ${leaked.join(', ')}`);
+      got[p] = r;
+    }
+    const sum = json(got[paths[0]]);
+    expect(sum.areas?.length === 5, `areas ${sum.areas?.length}`);
+    const ids = (sum.areas as Array<{ findings: Array<{ id: string }> }>).flatMap(a => a.findings.map(f => f.id));
+    for (const id of ['activity.not_envelope', 'vmray.submit_hold', 'oauth.refusal.expired', 'oauth.refusal.user_group']) expect(ids.includes(id), `no finding ${id}`);
+    const ev = json(got[paths[2]]).events as Array<{ type: string; request_id: string | null }>;
+    expect(ev.some(e => e.type === 'auth_refusal') && ev.some(e => e.request_id === okId), 'events lack a refusal or the request id');
+    expect(got['/diagnose/api/report'].text.includes('OVERALL'), 'report without OVERALL');
+    return `${paths.length} endpoints 200; findings not_envelope, submit_hold, refusal.expired, refusal.user_group; verdict ${sum.verdict}`;
+  });
+
+  await check('D6', 'CLI in the container: config, vmray ping, logs, report, mcp list — answer, no secret', () => {
+    const runs: Array<[string, string[], string | undefined, RegExp]> = [
+      ['config', ['config'], undefined, /VMRAY_API_KEY/],
+      ['vmray ping', ['vmray', 'ping'], undefined, /envelope|VMRay/],
+      ['logs', ['logs', '--limit', '200'], undefined, /tool_call|auth_refusal/],
+      ['logs --request', ['logs', '--request', okId], undefined, new RegExp(okId)],
+      ['report', ['report', '--quick'], undefined, /OVERALL/],
+      ['mcp list', ['mcp', 'list', '--token-file', '-'], token, /get_sample/],
+    ];
+    const done: string[] = [];
+    for (const [name, argv, input, want] of runs) {
+      const r = exec(argv, input);
+      expect(r.code === 0, `${name}: exit ${r.code}: ${r.out.slice(-300)}`);
+      expect(want.test(r.out), `${name}: output lacks ${want}`);
+      const leaked = secretsIn(r.out, secrets());
+      expect(leaked.length === 0, `${name} leaks ${leaked.join(', ')}`);
+      done.push(name);
+    }
+    return `exit 0: ${done.join(', ')}`;
+  });
+
+  await check('D7', 'CLI doctor exits 1 with a broken VMRay URL (--quick: malformed; full: unreachable)', () => {
+    const run1 = (over: Record<string, string>, args: string[]) => cliIn(['run', '--rm', '--name', N.diagcli, '--network', N.net, '--no-healthcheck', '--read-only', '--tmpfs', '/tmp',
+      '-v', `${join(WORK, 'secrets')}:/run/secrets:ro`, '-v', `${join(WORK, 'tls')}:/smoke-tls:ro`,
+      ...envArgs({ ...env, ...over }), IMAGE, 'node', 'dist/cli/index.js', ...args]);
+    const quick = run1({ VMRAY_BASE_URL: 'not a url' }, ['doctor', '--quick']);
+    expect(quick.code === 1, `--quick exit ${quick.code}: ${quick.out.slice(-300)}`);
+    const full = run1({ VMRAY_BASE_URL: 'https://vmraymcp-smoke-nowhere:8443' }, ['doctor']);
+    expect(full.code === 1, `full exit ${full.code}: ${full.out.slice(-300)}`);
+    return 'doctor --quick (malformed URL) exit 1; doctor (unreachable host) exit 1';
+  });
+
+  await check('D8', 'no secret value in the diagnose server\'s docker logs', () => {
+    const leaked = secretsIn(logsOf(N.diag).raw, secrets());
+    expect(leaked.length === 0, `found: ${leaked.join(', ')}`);
+    return `${logsOf(N.diag).lines.length} lines checked`;
+  });
+  docker(['rm', '-f', N.diag]);
+}
+
 interface LiveReport { ok: boolean; items: Array<{ id: string; outcome: string }> }
 /** live-check's stdout is the report alone (its log lines go to stderr): the whole of it must parse. */
 function parseLiveReport(out: string): LiveReport {
@@ -674,6 +814,20 @@ async function runConfigAndLiveCheck(): Promise<void> {
     return `503 "${String(json(r.res).error_description ?? '').slice(0, 60)}"; healthz mcp_configured=false; startup line names the variable`;
   });
   docker(['rm', '-f', N.badcfg]);
+  await check('K2', 'VMRAY_MCP_DIAGNOSE_ENABLED=true without a credential → config error, /mcp 503, /diagnose 404', async () => {
+    startServer(N.badcfg, P.badcfg, { ...SERVER_ENV, VMRAY_MCP_DIAGNOSE_ENABLED: 'true', VMRAY_MCP_DB_PATH: '/tmp/vmraymcp.db' }, { volume: false });
+    try {
+      await waitFor('healthz', async () => !!(await healthz(P.badcfg)), 30_000);
+      expect((await healthz(P.badcfg)).mcp_configured === false, 'healthz says configured');
+      const r = await mcp(P.badcfg, 'tools/list', {}, await mint());
+      expect(r.status === 503, `/mcp ${r.status}`);
+      const d = await request(P.badcfg, 'GET', '/diagnose');
+      expect(d.status === 404, `/diagnose ${d.status}`);
+      const line = logsOf(N.badcfg).lines.find(l => l.msg.startsWith('MCP endpoint NOT available'));
+      expect(JSON.stringify(line?.problems ?? '').includes('VMRAY_MCP_DIAGNOSE_ENABLED'), `startup line: ${JSON.stringify(line).slice(0, 300)}`);
+      return '/mcp 503, /diagnose 404, startup line names VMRAY_MCP_DIAGNOSE_ENABLED';
+    } finally { docker(['rm', '-f', N.badcfg]); }
+  });
 
   const liveEnv = { ...SERVER_ENV, VMRAY_MCP_DB_PATH: ':memory:' };
   await check('L1', 'live-check (node dist/live-check.js in the image) against the fake', () => {
@@ -742,6 +896,7 @@ async function main(): Promise<void> {
   try {
     await runOne();
     await runTwo();
+    await runDiagnose();
     await runConfigAndLiveCheck();
   } finally {
     if (!keep) cleanup({ volume: true });
