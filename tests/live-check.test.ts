@@ -1,6 +1,7 @@
 /** npm run live-check (src/live-check.ts) against the fake: read-only, every item reported, no VMRay text. */
-import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { readOnlyConfig, runLiveCheck } from '../src/live-check.js';
+import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
+import { logToStderr, readOnlyConfig, runLiveCheck } from '../src/live-check.js';
+import { log, setLogSink } from '../src/log.js';
 import { TOOL_GROUPS } from '../src/groups.js';
 import { startHarness, type Harness } from './helpers/app.js';
 import { installAnalysesRoutes } from './helpers/fake-vmray-analyses.js';
@@ -34,5 +35,24 @@ describe('live check', () => {
     expect(items.filter(i => i.outcome === 'error')).toEqual([]);
     // the fake's world carries an unknown job status word on purpose: L8 must say so
     expect(items.find(i => i.id === 'L8')).toMatchObject({ outcome: 'differs', facts: { unknown_status_words: ['something_new'] } });
+  });
+
+  it('writes its log lines to stderr, so stdout is the report alone', () => {
+    const out = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const err = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const prev = logToStderr();
+    let calls: { out: number; err: string[] };
+    try {
+      log.audit.info('tool call', { tool: 'get_quota' });
+      log.app.warn('a warning');
+      calls = { out: out.mock.calls.length, err: err.mock.calls.map(c => String(c[0])) };
+    } finally {
+      setLogSink(prev);
+      out.mockRestore();
+      err.mockRestore();
+    }
+    expect(calls.out).toBe(0);
+    expect(calls.err).toHaveLength(2);
+    expect(JSON.parse(calls.err[0])).toMatchObject({ ch: 'audit', msg: 'tool call' });
   });
 });

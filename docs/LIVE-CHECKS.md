@@ -9,7 +9,7 @@ fake cannot test. Work through it once per new deployment (and after a VMRay upg
 
 1. **Read-only part, automatic**: `npm run live-check` (or `node dist/live-check.js` after `npm run build`) with
    the server's environment (`VMRAY_BASE_URL`, `VMRAY_API_KEY`, ...). It registers only the read groups, calls the
-   shipped read tools in process plus a few raw GETs, spends no quota and changes nothing. It prints one JSON report:
+   shipped read tools in process plus a few raw GETs, spends no quota and changes nothing. It prints one JSON report on stdout (the tool calls' log lines go to stderr, so `npm run --silent live-check | jq` works):
    per item below (`L1` … `L14`) an outcome and bounded facts (ids, counts, key names, status words; never a URL,
    file name, tag, comment, address or VMRay error text):
    - `as_built`: VMRay answered the way the code assumes.

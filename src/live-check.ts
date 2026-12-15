@@ -9,7 +9,8 @@
  * VMRay error text. It spends no quota (every call is a free read; the PDF report is fetched once, bounded).
  *
  * Usage: the same environment as the server (VMRAY_BASE_URL, VMRAY_API_KEY, ...); `npm run live-check` or
- * `node dist/live-check.js`. Exit 0 when no item is `error` / `differs`, else 1.
+ * `node dist/live-check.js`. Exit 0 when no item is `error` / `differs`, else 1. stdout carries the report only (pipe it
+ * to jq); the tool calls' own log lines go to stderr.
  */
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -19,6 +20,7 @@ import { GROUP_NAMES, TOOL_GROUPS } from './groups.js';
 import type { Caller } from './mcp/auth.js';
 import type { ServerDeps } from './mcp/registry.js';
 import { inProcessRpc } from './selftest.js';
+import { setLogSink, type LogSink } from './log.js';
 import { analysisFinished } from './tools/shared/analysis-state.js';
 import { ALL_TOOLS } from './tools/index.js';
 import { VmrayClient } from './vmray/client.js';
@@ -225,8 +227,14 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
   return items;
 }
 
+/** Every log line to stderr, whatever its level: stdout is the report alone. Returns the previous sink. */
+export function logToStderr(): LogSink {
+  return setLogSink(rec => { process.stderr.write(`${JSON.stringify(rec)}\n`); });
+}
+
 /** `npm run live-check`: the server's own configuration, an in-memory store, the read groups only. */
 async function main(): Promise<void> {
+  logToStderr();
   const base = readConfig(process.env);
   if (base.errors.length) {
     process.stdout.write(`${JSON.stringify({ ok: false, config_errors: base.errors }, null, 2)}\n`);
