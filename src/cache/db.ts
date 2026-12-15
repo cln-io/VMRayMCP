@@ -7,7 +7,8 @@
  *   audit          one row per call of a non-read / audited tool, written BEFORE the upstream call (src/cache/audit.ts)
  *
  * Schema changes: bump SCHEMA_VERSION and add a NEW numbered step to MIGRATIONS.
- * Migration 1 was edited in place while nothing was released (the audit `tool_group` column). From the first
+ * Migration 1 was edited in place while nothing was released (the audit `tool_group` column; the history / audit
+ * indexes the `local` read tools use). From the first
  * release on, a migration body is NEVER edited: deployed databases have already run it.
  */
 import { mkdirSync } from 'node:fs';
@@ -48,6 +49,9 @@ const MIGRATIONS: Record<number, string> = {
     CREATE INDEX IF NOT EXISTS history_at ON history(at);
     CREATE INDEX IF NOT EXISTS history_sample ON history(sample_id);
     CREATE INDEX IF NOT EXISTS history_sha256 ON history(sha256);
+    CREATE INDEX IF NOT EXISTS history_actor ON history(actor, id);
+    CREATE INDEX IF NOT EXISTS history_verdict ON history(verdict, id);
+    CREATE INDEX IF NOT EXISTS history_tool ON history(tool, id);
 
     CREATE TABLE IF NOT EXISTS audit (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -64,7 +68,9 @@ const MIGRATIONS: Record<number, string> = {
       detail      TEXT
     );
     CREATE INDEX IF NOT EXISTS audit_at ON audit(at);
-    CREATE INDEX IF NOT EXISTS audit_actor ON audit(actor);
+    CREATE INDEX IF NOT EXISTS audit_actor ON audit(actor, id);
+    CREATE INDEX IF NOT EXISTS audit_actor_sub ON audit(actor_sub, id);
+    CREATE INDEX IF NOT EXISTS audit_tool ON audit(tool, id);
   `,
 };
 

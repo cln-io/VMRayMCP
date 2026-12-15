@@ -252,6 +252,7 @@ Generated from `src/env-vars.ts` (the only list; `src/config.ts` reads exactly t
 | `VMRAY_MCP_MAX_REPORT_BYTES` | `33554432` | bytes of one report download |
 | `VMRAY_MCP_DB_PATH` | `/data/vmraymcp.db` | local SQLite DB (:memory: in tests) |
 | `VMRAY_MCP_CACHE_TTL_SEC` | `86400` | cache lifetime of finished objects (0 = cache off) |
+| `VMRAY_MCP_AUDIT_ADMIN_GROUP` | — | identity-provider group whose members see every caller's rows in list_audit_log (unset = each caller sees only their own) |
 | `VMRAY_MCP_RETENTION_DAYS` | `180` | history / audit rows kept (0 = forever) |
 | `VMRAY_MCP_SELFTEST_TOKEN` | — | bearer token for GET /selftest (unset = endpoint off; >= 24 chars) (secret: docker-secret file supported) |
 | `VMRAY_MCP_VERSION` | — | build info (set by the image build) |

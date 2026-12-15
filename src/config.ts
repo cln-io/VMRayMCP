@@ -94,6 +94,8 @@ export interface FeatureConfig {
   maxArchiveBytes: number;
   maxArchiveEntries: number;
   maxReportBytes: number;
+  /** Identity-provider group whose members read every caller's audit rows (list_audit_log); '' = own rows only. */
+  auditAdminGroup: string;
 }
 
 export interface CacheConfig {
@@ -284,6 +286,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxArchiveBytes: intSetting(env, 'VMRAY_MCP_MAX_ARCHIVE_BYTES', 64 * MiB, MiB, 512 * MiB, errors),
     maxArchiveEntries: intSetting(env, 'VMRAY_MCP_MAX_ARCHIVE_ENTRIES', 2_000, 10, 100_000, errors),
     maxReportBytes: intSetting(env, 'VMRAY_MCP_MAX_REPORT_BYTES', 32 * MiB, MiB, 512 * MiB, errors),
+    auditAdminGroup: (env.VMRAY_MCP_AUDIT_ADMIN_GROUP ?? '').trim(),
   };
 
   // ---- local cache DB

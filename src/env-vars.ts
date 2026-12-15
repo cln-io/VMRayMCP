@@ -54,6 +54,7 @@ export const ENV_VARS: readonly EnvVar[] = [
   { name: 'VMRAY_MCP_MAX_REPORT_BYTES', default: '33554432', meaning: 'bytes of one report download' },
   { name: 'VMRAY_MCP_DB_PATH', default: '/data/vmraymcp.db', meaning: 'local SQLite DB (:memory: in tests)' },
   { name: 'VMRAY_MCP_CACHE_TTL_SEC', default: '86400', meaning: 'cache lifetime of finished objects (0 = cache off)' },
+  { name: 'VMRAY_MCP_AUDIT_ADMIN_GROUP', default: '', meaning: "identity-provider group whose members see every caller's rows in list_audit_log (unset = each caller sees only their own)" },
   { name: 'VMRAY_MCP_RETENTION_DAYS', default: '180', meaning: 'history / audit rows kept (0 = forever)' },
   { name: 'VMRAY_MCP_SELFTEST_TOKEN', default: '', secret: true, meaning: 'bearer token for GET /selftest (unset = endpoint off; >= 24 chars)' },
   { name: 'VMRAY_MCP_VERSION', default: '', meaning: 'build info (set by the image build)' },
