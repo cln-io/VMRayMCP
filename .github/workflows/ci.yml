@@ -43,3 +43,56 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+
+  image:
+    # Builds linux/amd64 and pushes clnio/vmraymcp:latest + :sha-<short> to Docker Hub, on main only, after both gates.
+    # Needs the repository secrets DOCKERHUB_USERNAME and DOCKERHUB_PAT; without them the job warns and pushes nothing.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [check, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      IMAGE: clnio/vmraymcp
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_PAT: ${{ secrets.DOCKERHUB_PAT }}
+    steps:
+      - name: Docker Hub secrets present
+        id: s
+        run: |
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_PAT" ]; then
+            echo "::warning::No image published: set the repository secrets DOCKERHUB_USERNAME and DOCKERHUB_PAT"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build values
+        id: v
+        run: |
+          {
+            echo "sha=$(git rev-parse --short HEAD)"
+            echo "version=$(node -p "require('./package.json').version")"
+            echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_OUTPUT"
+      - if: steps.s.outputs.ok == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - if: steps.s.outputs.ok == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_PAT }}
+      - if: steps.s.outputs.ok == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            VMRAY_MCP_VERSION=${{ steps.v.outputs.version }}
+            VMRAY_MCP_GIT_SHA=${{ steps.v.outputs.sha }}
+            VMRAY_MCP_BUILD_DATE=${{ steps.v.outputs.date }}
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:sha-${{ steps.v.outputs.sha }}
