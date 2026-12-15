@@ -37,7 +37,10 @@ export async function inProcessRpc(caller: Caller, deps: ServerDeps, method: str
   try {
     const res = await handler.fetch(new Request('http://localhost/mcp', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': MODERN_PROTOCOL, 'Mcp-Method': method },
+      headers: {
+        'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': MODERN_PROTOCOL, 'Mcp-Method': method,
+        ...(typeof params.name === 'string' ? { 'Mcp-Name': params.name } : {}),
+      },
       body: JSON.stringify({
         jsonrpc: '2.0', id: 1, method,
         params: {
