@@ -56,7 +56,7 @@ export const deleteSubmission = defineTool({
     + 'instance. Only submissions made through this server (carrying its marker tag) can be deleted; unfinished submissions '
     + 'are refused. Reads the submission first and records its identity in the audit trail. Never retried. Needs confirm: '
     + 'true: say plainly to the user that this cannot be undone before calling.',
-  input: z.object({
+  input: z.strictObject({
     submission_id: z.number().int().positive().describe('The submission to delete.'),
   }),
   group: 'delete',

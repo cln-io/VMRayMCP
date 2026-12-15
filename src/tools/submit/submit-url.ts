@@ -39,7 +39,7 @@ export const submitUrl = defineTool({
     + 'submitting, unless force: true (or reanalyze: true). Needs confirm: true (ask the user first). Returns sample_id and submission_id: '
     + 'poll get_submission { submission_id } until finished, then get_sample. Args: url, max_recursive_samples (default low), '
     + 'max_jobs, analyzer_mode, tags, comment, force, reanalyze.',
-  input: z.object({
+  input: z.strictObject({
     url: z.string().min(1).max(MAX_URL_LENGTH).describe('The http(s) URL to analyse.'),
     ...commonOptionShape,
     force: z.boolean().optional().describe('true = submit even when VMRay already knows this URL (spends quota again; VMRay\'s caching may still answer from cache unless reanalyze: true).'),

@@ -15,7 +15,7 @@ import { getSubmission } from '../../vmray/api/submissions.js';
 import { analysisWebUrl, int, submissionWebUrl } from '../../vmray/types.js';
 import { TAG_RE } from '../submit/shared.js';
 
-export const tagInput = z.object({
+export const tagInput = z.strictObject({
   target: z.enum(['analysis', 'submission']).describe('What to tag: an analysis or a submission.'),
   id: z.number().int().positive().describe('analysis_id or submission_id (matching target).'),
   tag: z.string().min(1).max(64).describe('The tag: letters, digits and _ . : - (1-64 characters).'),

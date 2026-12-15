@@ -16,7 +16,7 @@ export const submitFile = defineTool({
     + 'already has the file, the existing sample is returned and nothing is spent, unless reanalyze: true. For emails use '
     + 'submit_email. Needs confirm: true (ask the user first). Returns sample_id, submission_id, the jobs created and '
     + 'no_jobs_created (VMRay answered from its cache): poll get_submission { submission_id }, then get_sample.',
-  input: z.object({
+  input: z.strictObject({
     content_base64: z.string().min(1).max(MAX_BASE64_CHARS).describe('The file bytes, standard base64.'),
     filename: z.string().min(1).max(MAX_FILENAME).describe('The file name as the user knows it (no path); VMRay uses the extension to pick the analysis.'),
     ...passwordShape,

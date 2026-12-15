@@ -20,7 +20,7 @@ export const reanalyzeSample = defineTool({
     + 'sample call submit_file / submit_email with the bytes and reanalyze: true. Refused while the sample is still being '
     + 'analysed. VMRay marks reanalyze deprecated: the API key\'s Analysis Caching may still answer from cache (no_jobs_created). '
     + 'Needs confirm: true. Returns the new submission_id: poll get_submission, then get_sample.',
-  input: z.object({
+  input: z.strictObject({
     sample_id: z.number().int().positive().describe('The URL sample to analyse again.'),
     ...options,
   }),

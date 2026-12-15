@@ -16,7 +16,7 @@ export const submitEmail = defineTool({
     + 'raw message (RFC 5322, headers first) comes as base64 in eml_base64 (hard size cap); this server never downloads it. '
     + 'Looks the sha256 up first (free) and returns the existing sample unless reanalyze: true. Needs confirm: true (ask '
     + 'the user first). Returns sample_id, submission_id, jobs and no_jobs_created: poll get_submission { submission_id }, then get_sample.',
-  input: z.object({
+  input: z.strictObject({
     eml_base64: z.string().min(1).max(MAX_BASE64_CHARS).describe('The raw email message (.eml), standard base64.'),
     filename: z.string().min(1).max(MAX_FILENAME).optional().describe('File name for VMRay (no path); ".eml" is appended when missing. Default message.eml.'),
     ...passwordShape,
