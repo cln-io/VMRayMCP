@@ -93,7 +93,9 @@ export class LogRing {
     }
     const truncated = out.length > limit;
     const picked = f.after !== undefined ? out.slice(0, limit) : out.slice(-limit);
-    return { lines: picked.map(e => ({ ...e.rec, seq: e.seq })), last_seq: this.seq, truncated };
+    // follow mode resumes after the last line returned (a truncated page must not skip the rest)
+    const last = f.after !== undefined && truncated ? picked[picked.length - 1].seq : this.seq;
+    return { lines: picked.map(e => ({ ...e.rec, seq: e.seq })), last_seq: last, truncated };
   }
 
   stats(): { lines: number; bytes: number; max_lines: number; max_bytes: number; dropped: number; last_seq: number } {

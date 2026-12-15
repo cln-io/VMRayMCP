@@ -169,8 +169,11 @@ export class EventStore {
   prune(): number {
     if (!this.persisted) return 0;
     try {
-      const cutoff = new Date(this.now() - this.opts.retentionDays * 86_400_000).toISOString();
-      let n = Number(this.db!.prepare('DELETE FROM diag_events WHERE at < ?').run(cutoff).changes);
+      let n = 0;
+      if (this.opts.retentionDays > 0) {
+        const cutoff = new Date(this.now() - this.opts.retentionDays * 86_400_000).toISOString();
+        n += Number(this.db!.prepare('DELETE FROM diag_events WHERE at < ?').run(cutoff).changes);
+      }
       const edge = this.db!.prepare('SELECT id FROM diag_events ORDER BY id DESC LIMIT 1 OFFSET ?').get(this.opts.maxRows) as { id: number } | undefined;
       if (edge) n += Number(this.db!.prepare('DELETE FROM diag_events WHERE id <= ?').run(edge.id).changes);
       return n;

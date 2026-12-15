@@ -66,9 +66,13 @@ export function refusalCounts(events: EventStore, sinceIso: string): RefusalCoun
   }).sort((a, b) => b.count - a.count);
 }
 
+/**
+ * Refusals are evidence about CALLERS, so they are warnings at most (one stray client must not fail `doctor`); only
+ * the two that mean this server itself cannot accept anybody are errors.
+ */
 const CODE_SEVERITY: Record<string, Severity> = {
-  config_incomplete: 'error', jwks_unreachable: 'error', issuer: 'error', audience: 'error', alg: 'error', kid: 'error', not_jwt: 'error', jwe: 'error',
-  signature: 'error', id_token: 'warn', expired: 'warn', scope: 'warn', user_group: 'warn', not_bearer: 'warn', host: 'warn', origin: 'warn',
+  config_incomplete: 'error', jwks_unreachable: 'error', issuer: 'warn', audience: 'warn', alg: 'warn', kid: 'warn', not_jwt: 'warn', jwe: 'warn',
+  signature: 'warn', id_token: 'warn', expired: 'warn', scope: 'warn', user_group: 'warn', not_bearer: 'warn', host: 'warn', origin: 'warn',
   rate_limit: 'warn', body_too_large: 'warn', not_yet_valid: 'warn', no_token: 'info', method: 'info', bad_body: 'info', malformed: 'warn', invalid_token: 'warn', no_sub: 'warn', other: 'info',
 };
 

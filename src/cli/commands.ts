@@ -22,12 +22,12 @@ import { explainToken, type TokenExplanation } from '../diagnose/token-explain.j
 import { worst, type Finding } from '../diagnose/types.js';
 import { checkVmray } from '../diagnose/vmray-check.js';
 import { TOOL_GROUPS } from '../groups.js';
-import { createTokenVerifier } from '../mcp/auth.js';
+import { createTokenVerifier, type Caller } from '../mcp/auth.js';
 import type { AnyTool } from '../mcp/registry.js';
 import { readSecret } from '../secrets.js';
-import { inProcessRpc, MODERN_PROTOCOL } from '../selftest.js';
 import { VmrayClient } from '../vmray/client.js';
 import { findings, line, newOut, paint, plain, table, type Out } from './output.js';
+import { httpCall, inProcessCall, RpcError } from './rpc.js';
 
 export interface CliIo {
   env: NodeJS.ProcessEnv;
@@ -415,26 +415,6 @@ const report: Handler = async (a, io, _o, json) => {
 
 // ------------------------------------------------------------------ mcp
 
-async function httpRpc(io: CliIo, base: string, bearer: string, method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const res = await (io.fetch ?? fetch)(`${base.replace(/\/+$/, '').replace(/\/mcp$/, '')}/mcp`, {
-    method: 'POST',
-    signal: AbortSignal.timeout(120_000),
-    headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': MODERN_PROTOCOL, 'Mcp-Method': method },
-    body: JSON.stringify({
-      jsonrpc: '2.0', id: 1, method,
-      params: { ...params, _meta: { 'io.modelcontextprotocol/protocolVersion': MODERN_PROTOCOL, 'io.modelcontextprotocol/clientInfo': { name: 'vmray-mcp-diagnose', version: '1' }, 'io.modelcontextprotocol/clientCapabilities': {} } },
-    }),
-  });
-  const text = await res.text();
-  if (res.status === 401 || res.status === 403) throw new RemoteError(`/mcp refused the token (HTTP ${res.status}); run \`token explain -\` on it`);
-  if (res.status === 503) throw new RemoteError('/mcp answers 503: the server has a configuration error (run `doctor` there)');
-  const body = res.headers.get('content-type')?.includes('text/event-stream') ? text.split('\n').find(l => l.startsWith('data:'))?.slice(5) ?? '' : text;
-  let msg: { result?: Record<string, unknown>; error?: { message?: string } };
-  try { msg = JSON.parse(body) as typeof msg; } catch { throw new RemoteError(`/mcp answered HTTP ${res.status} without JSON-RPC`); }
-  if (!msg.result) throw new RemoteError(`JSON-RPC error: ${plain(msg.error?.message ?? 'unknown')}`);
-  return msg.result;
-}
-
 const mcp: Handler = async (a, io, o, json) => {
   const sub = a.cmd[1];
   if (sub !== 'list' && sub !== 'call') throw new UsageError('mcp list | mcp call <tool> [json-arguments]');
@@ -446,13 +426,13 @@ const mcp: Handler = async (a, io, o, json) => {
   const all = io.tools ?? ALL_TOOLS;
   let rpc: (method: string, params?: Record<string, unknown>) => Promise<Record<string, unknown>>;
   let close = async (): Promise<void> => {};
-  if (url) rpc = (m, p = {}) => httpRpc(io, url, bearer, m, p);
+  if (url) rpc = (m, p = {}) => httpCall(io.fetch ?? fetch, url, bearer, m, p);
   else {
     if (cfg.errors.length) throw new RemoteError(`the configuration has errors (run \`config\`): ${cfg.errors.length} problem(s)`);
     const verifier = createTokenVerifier(cfg.mcp, { ...(io.keys ? { keys: io.keys } : {}), ...(io.now ? { now: io.now } : {}) });
-    let caller;
+    let caller: Caller;
     try {
-      caller = ((await verifier.verifyAccessToken(bearer)).extra as { caller: Parameters<typeof inProcessRpc>[0] }).caller;
+      caller = ((await verifier.verifyAccessToken(bearer)).extra as { caller: Caller }).caller;
     } catch {
       throw new RemoteError('the token is not accepted by this configuration; run `token explain -` on it');
     }
@@ -460,7 +440,7 @@ const mcp: Handler = async (a, io, o, json) => {
     const store = openStore(cfg.cache);
     const client = new VmrayClient(cfg.vmray);
     const deps = { config: cfg, client, store, submitHold: new SubmitHold({ baseMs: cfg.features.quotaHoldBaseMs, maxMs: cfg.features.quotaMaxHoldMs, rateLimitMs: cfg.features.rateLimitHoldMs }) };
-    rpc = (m, p = {}) => inProcessRpc(caller, deps, m, p, all);
+    rpc = (m, p = {}) => inProcessCall(caller, deps, all, m, p);
     close = async () => { await client.close(); store.close(); };
   }
   try {
@@ -518,7 +498,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     return await h(a, io, o, json);
   } catch (e) {
     if (e instanceof UsageError) { io.write(`${e.message}\n`); return 2; }
-    if (e instanceof RemoteError) { io.write(json ? `${JSON.stringify({ error: e.message })}\n` : `${paint(o, 'red', 'error:')} ${e.message}\n`); return 1; }
+    if (e instanceof RemoteError || e instanceof RpcError) { io.write(json ? `${JSON.stringify({ error: e.message })}\n` : `${paint(o, 'red', 'error:')} ${e.message}\n`); return 1; }
     const msg = e instanceof Error ? `${e.name}${(e as { code?: string }).code ? ` (${(e as { code?: string }).code})` : ''}` : 'unknown';
     io.write(json ? `${JSON.stringify({ error: msg })}\n` : `${paint(o, 'red', 'error:')} ${msg}\n`);
     return 1;
