@@ -70,10 +70,10 @@ main { padding: 14px 20px 40px; max-width: 1500px; }
 .check { display: inline-flex; align-items: center; gap: 5px; }
 
 .log { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; font-family: var(--mono); font-size: 12.5px; max-height: 68vh; overflow: auto; }
-.log .line { padding: 2px 10px; border-bottom: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
+.log .line { padding: 2px 10px; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
 .log .line:hover { background: var(--hover); }
 .log .line .t { color: var(--muted); }
-.log .line .ch { color: var(--accent); }
+.log .line .ch { color: var(--accent); display: inline-block; min-width: 8ch; }
 .log .line pre { margin: 4px 0 6px; padding: 6px 8px; background: var(--code-bg); border-radius: 5px; white-space: pre-wrap; }
 .log .lvl-warn { border-left: 3px solid var(--warn); }
 .log .lvl-error { border-left: 3px solid var(--error); }
