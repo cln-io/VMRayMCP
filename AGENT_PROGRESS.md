@@ -70,9 +70,9 @@ Input: second `node dist/live-check.js` on 2026.4.0 (image f33ab4a): L3 min_id o
 `_order=desc` honoured on /rest/sample and /rest/submission, L8 NO analysis job status on list row or record (only
 `analysis_{ioc,mitre_attack}_aggregation_state`, `analysis_lock_status`), so no analysis was ever final, nothing
 analysis-derived cached, L11-L13 skipped.
-Status: DONE. Commits: 77d8dad (judgeAnalysisFinal: own status word, else finished parent submission + a result
+Status: DONE. Commits: 2c19076 (judgeAnalysisFinal: own status word, else finished parent submission + a result
 field + no aggregation in progress; unproven = not final, never cached; finished_by on get_analysis / list_analyses),
-54657c9 (live-check L8 record_keys / state words / parent flag / record_final, L11-L13 pick by the rule, new L16 cache
-end to end), f0f9c9f (LIVE-CHECKS second run, newest-first proven wording). Checks: typecheck, lint, 566 tests, build.
+d7a8b2e (live-check L8 record_keys / state words / parent flag / record_final, L11-L13 pick by the rule, new L16 cache
+end to end), 9a290f6 (LIVE-CHECKS second run, newest-first proven wording). Checks (after rebase on c346731): typecheck, lint, 572 tests, build.
 Unverified until the next run: record carries `analysis_submission_id` + a result field (L8 record_keys /
 record_final), the aggregation-state words, L11-L13 on a real finished analysis, L16 live → cache.
