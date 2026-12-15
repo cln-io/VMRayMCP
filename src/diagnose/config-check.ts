@@ -83,7 +83,7 @@ export function checkConfig(config: Config, env: NodeJS.ProcessEnv): Finding[] {
     const carried = fileBytesFor(config.mcp.bodyLimitBytes);
     const fits = carried >= f.maxSubmitFileBytes;
     out.push(finding('config.body_limit', fits ? 'ok' : 'warn', fits ? 'Request body limit carries the largest submittable file' : 'Request body limit is too small for the submit file cap',
-      `MCP_BODY_LIMIT = ${config.mcp.bodyLimit} (${config.mcp.bodyLimitBytes} bytes) carries a file of up to ${carried} bytes as base64; VMRAY_MCP_MAX_SUBMIT_FILE_BYTES = ${f.maxSubmitFileBytes}.`,
+      `MCP_BODY_LIMIT = ${config.mcp.bodyLimit.startsWith('auto') ? config.mcp.bodyLimit : `${config.mcp.bodyLimit} (${config.mcp.bodyLimitBytes} bytes)`} carries a file of up to ${carried} bytes as base64; VMRAY_MCP_MAX_SUBMIT_FILE_BYTES = ${f.maxSubmitFileBytes}.`,
       fits ? '' : `Raise MCP_BODY_LIMIT to at least ${bodyBytesFor(f.maxSubmitFileBytes)} bytes (or leave it unset = auto), or lower VMRAY_MCP_MAX_SUBMIT_FILE_BYTES. Larger files are refused with 413 (body_too_large).`,
       { body_limit_bytes: config.mcp.bodyLimitBytes, carried_file_bytes: carried, file_cap_bytes: f.maxSubmitFileBytes }));
   }

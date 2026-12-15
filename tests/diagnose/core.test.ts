@@ -134,6 +134,17 @@ describe('config area', () => {
   });
 });
 
+describe('config area: the body limit finding', () => {
+  test('auto names its size once; an explicit limit shows its bytes', () => {
+    const env = (extra: Record<string, string>) => testEnv({ jwksUrl: 'https://auth.example.test/jwks' } as never, 'https://vmray.example.test', { VMRAY_MCP_ENABLE_SUBMIT: 'true', ...extra });
+    const auto = byId(checkConfig(readConfig(env({})), env({})), 'config.body_limit')!.detail!;
+    expect(auto).toMatch(/^MCP_BODY_LIMIT = auto \(\d+ bytes\) carries/);
+    expect(auto.match(/bytes\)/g)).toHaveLength(1);
+    const fixed = byId(checkConfig(readConfig(env({ MCP_BODY_LIMIT: '20mb' })), env({ MCP_BODY_LIMIT: '20mb' })), 'config.body_limit')!.detail!;
+    expect(fixed).toMatch(/^MCP_BODY_LIMIT = 20mb \(\d+ bytes\) carries/);
+  });
+});
+
 describe('store area', () => {
   test('schema version, rows, an in-memory DB', () => {
     const db = openDb(':memory:');
