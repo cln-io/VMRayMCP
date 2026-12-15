@@ -137,7 +137,8 @@
   });
 
   // ---------------------------------------------------------------- logs
-  const logState = { lines: [], lastSeq: undefined, timer: null, delay: 2000, paused: false, running: false };
+  // gen: bumped by every reload (new filter); a poll answered after a reload belongs to the old filter and is dropped
+  const logState = { lines: [], lastSeq: undefined, timer: null, delay: 2000, paused: false, running: false, gen: 0 };
   const MAX_SHOWN = 3000;
 
   function logParams() {
@@ -175,10 +176,12 @@
   }
 
   async function fetchLogs(fresh) {
+    const gen = fresh ? ++logState.gen : logState.gen;
     const p = logParams();
     if (!fresh && logState.lastSeq !== undefined) p.set('after', String(logState.lastSeq));
     else p.set('limit', '1000');
     const r = await api('/diagnose/api/logs?' + p.toString());
+    if (gen !== logState.gen) return;
     if (fresh) logState.lines = r.lines;
     else if (r.lines.length) {
       const box = $('log-list');
