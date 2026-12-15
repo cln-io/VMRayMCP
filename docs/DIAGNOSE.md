@@ -49,7 +49,7 @@ answers 503 and `/diagnose` stays 404. A token shorter than 32 characters is als
 - **Host check:** the `Host` must be the host of `MCP_RESOURCE_URL`, a name in `MCP_ALLOWED_HOSTS`, or
   loopback (for the CLI inside the container).
 - **Headers on every response:** a CSP with `script-src 'self'`, no inline script or style, and
-  `frame-ancestors 'none'`; `nosniff`, `no-referrer`, `Cache-Control: no-store`, `X-Frame-Options: DENY`.
+  `frame-ancestors 'none'`; `nosniff`, `Referrer-Policy: same-origin` (so the sign-in form's POST carries its `Origin`), `Cache-Control: no-store`, `X-Frame-Options: DENY`.
 
 **Why this model:** the server trusts only the bearer token and strips gateway identity headers. Trusting a
 forward-auth header for this page would let anyone who reaches the port directly claim to be an admin.

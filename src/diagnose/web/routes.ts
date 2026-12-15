@@ -15,7 +15,7 @@
  *   POST /diagnose/api/token/explain    { token, verify? } → the explanation (body never logged or stored)
  *
  * Headers on every /diagnose response: a strict CSP (no inline script or style, frame-ancestors 'none'),
- * nosniff, no-referrer, no-store, DENY framing, same-origin opener / resource policy. JSON replies are scrubbed of
+ * nosniff, same-origin referrer, no-store, DENY framing, same-origin opener / resource policy. JSON replies are scrubbed of
  * the configured secrets, bearer values and JWTs as a last line of defence.
  */
 import fs from 'node:fs';
@@ -42,7 +42,9 @@ export const DIAGNOSE_PATH = '/diagnose';
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
+  // same-origin, not no-referrer: under no-referrer a browser sends `Origin: null` on the sign-in form's POST, and
+  // the same-origin rule (access.ts) refuses it. Cross-site requests still get no Referer.
+  'Referrer-Policy': 'same-origin',
   'Cache-Control': 'no-store',
   'X-Frame-Options': 'DENY',
   'Cross-Origin-Opener-Policy': 'same-origin',

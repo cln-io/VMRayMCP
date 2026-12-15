@@ -19,6 +19,14 @@ function cookieOf(res: request.Response): string {
   return (set?.[0] ?? '').split(';')[0];
 }
 
+describe('diagnose: the sign-in form works in a browser', () => {
+  test('the referrer policy keeps the Origin of a same-origin form POST (no-referrer makes browsers send Origin: null)', () => {
+    // Found by the browser test: under no-referrer Chromium posts the login form with `Origin: null`, which the
+    // same-origin rule refuses (403), so nobody could sign in from the page
+    expect(SECURITY_HEADERS['Referrer-Policy']).toBe('same-origin');
+  });
+});
+
 async function login(h: Harness, token = DIAG_TOKEN): Promise<request.Response> {
   return request(h.url).post('/diagnose/login').set('Origin', h.url).type('form').send({ token });
 }
