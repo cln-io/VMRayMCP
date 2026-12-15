@@ -215,16 +215,21 @@ export interface Mitre {
   analysis_ids: number[];
 }
 
+/**
+ * A technique row. Known shape (client code): technique_id / technique_name / tactic_id / tactic_name. Also read,
+ * UNVERIFIED for /rest/sample/{id}/mitre_attack: the summary file's row shape `{ id: "T1497", technique, tactics: [..] }`.
+ */
 export function normalizeMitre(raw: unknown): Mitre | null {
   const r = obj(raw);
   if (!r) return null;
-  const id = str(r.technique_id);
+  const altId = str(r.id);
+  const id = str(r.technique_id) ?? (altId && /^T\d{4}(\.\d{3})?$/.test(altId) ? altId : null);
   if (!id) return null;
   return {
     technique_id: id,
     technique_name: cut(str(r.technique_name) ?? str(r.technique)),
     tactic_id: str(r.tactic_id),
-    tactic_name: str(r.tactic_name) ?? str(r.tactic),
+    tactic_name: str(r.tactic_name) ?? str(r.tactic) ?? (strList(r.tactics)[0] ?? null),
     analysis_ids: intList(r.analysis_ids).slice(0, 50),
   };
 }

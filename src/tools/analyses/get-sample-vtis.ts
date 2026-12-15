@@ -1,6 +1,7 @@
 /**
  * get_sample_vtis: VMRay Threat Indicators (behaviour findings) of a sample or of one analysis.
- * GET /rest/sample/{id}/vtis (fallback /threat_indicators on older servers) | GET /rest/analysis/{id}/vtis.
+ * GET /rest/sample/{id}/vtis (fallback /threat_indicators on older servers) | GET /rest/analysis/{id}/vtis; each an
+ * array or an object holding it (vtiRows; production 2026.4.0 refused the array-only read of /vtis, shape unverified).
  * Cached only when final (sample: a finished submission; analysis: its job finished). Paged locally.
  */
 import { z } from 'zod';
@@ -52,13 +53,17 @@ export const getSampleVtis = defineTool({
       const r = await readSampleScoped<VtiData>(ctx, {
         key: cacheKey.sampleVtis(sid), kind: 'sample_vtis', sampleId: sid, fresh: args.fresh === true, what: 'VTIs',
         fetch: async (): Promise<VmrayReply<VtiData>> => {
+          let reply: VmrayReply<VtiData>;
           try {
-            return await fetchSampleVtis(ctx.vmray, sid);
+            reply = await fetchSampleVtis(ctx.vmray, sid);
           } catch (e) {
             // Older servers: /vtis absent → /threat_indicators (its own not_found then means the sample is unknown)
-            if (e instanceof VmrayError && (e.kind === 'not_found' || (e.kind === 'http' && (e.status === 404 || e.status === 405)))) return getSampleThreatIndicators(ctx.vmray, sid);
-            throw e;
+            if (e instanceof VmrayError && (e.kind === 'not_found' || (e.kind === 'http' && (e.status === 404 || e.status === 405)))) reply = await getSampleThreatIndicators(ctx.vmray, sid);
+            else throw e;
           }
+          // An object without a VTI list is refused BEFORE the cache rule sees it
+          if (!vtiRows(reply.data)) throw new ToolError('upstream_unavailable', 'VMRay answered with something that is not a VTI list', true);
+          return reply;
         },
       });
       data = r.data; source = r.source; fetchedAt = r.fetched_at; partial = r.state.partial;

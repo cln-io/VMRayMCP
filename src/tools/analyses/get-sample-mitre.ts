@@ -1,9 +1,15 @@
-/** get_sample_mitre: MITRE ATT&CK techniques of a sample. GET /rest/sample/{id}/mitre_attack; cached only when final. */
+/**
+ * get_sample_mitre: MITRE ATT&CK techniques of a sample. GET /rest/sample/{id}/mitre_attack (an array or an object
+ * holding it, mitreRows()); cached only when final.
+ */
 import { z } from 'zod';
 import { cacheKey } from '../../cache/index.js';
+import { ToolError } from '../../mcp/errors.js';
 import { defineTool } from '../../mcp/registry.js';
-import { getSampleMitre as fetchSampleMitre } from '../../vmray/api/samples.js';
+import { getSampleMitre as fetchSampleMitre, mitreRows } from '../../vmray/api/samples.js';
 import { finalFields, normalizeMitre, pageReply, readSampleScoped, type Mitre } from '../shared/analysis-state.js';
+
+const notAList = (sid: number): ToolError => new ToolError('upstream_unavailable', 'VMRay answered with something that is not a MITRE ATT&CK technique list', true, { sample_id: sid });
 
 export const getSampleMitre = defineTool({
   name: 'get_sample_mitre',
@@ -24,11 +30,18 @@ export const getSampleMitre = defineTool({
   handler: async (ctx, args) => {
     const sid = args.sample_id;
     const limit = args.limit ?? 50;
-    const r = await readSampleScoped<unknown[]>(ctx, {
+    const r = await readSampleScoped<Record<string, unknown> | unknown[]>(ctx, {
       key: cacheKey.sampleMitre(sid), kind: 'sample_mitre', sampleId: sid, fresh: args.fresh === true, what: 'MITRE ATT&CK techniques',
-      fetch: () => fetchSampleMitre(ctx.vmray, sid),
+      // A reply without a technique list is refused BEFORE the cache rule sees it (never cache a shape we cannot read)
+      fetch: async () => {
+        const reply = await fetchSampleMitre(ctx.vmray, sid);
+        if (!mitreRows(reply.data)) throw notAList(sid);
+        return reply;
+      },
     });
-    const all = r.data.map(normalizeMitre).filter((m): m is Mitre => m !== null)
+    const rows = mitreRows(r.data);
+    if (!rows) throw notAList(sid);
+    const all = rows.map(normalizeMitre).filter((m): m is Mitre => m !== null)
       .sort((a, b) => (a.tactic_id ?? '~').localeCompare(b.tactic_id ?? '~') || a.technique_id.localeCompare(b.technique_id));
     const tactics: Record<string, number> = {};
     for (const m of all) { const k = m.tactic_name ?? m.tactic_id ?? 'unknown'; tactics[k] = (tactics[k] ?? 0) + 1; }

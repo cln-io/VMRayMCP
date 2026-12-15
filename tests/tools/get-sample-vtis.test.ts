@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { useAnalysesHarness, replyBytes, SMALL_BUDGET } from '../helpers/analyses-kit.js';
-import { REPLIES } from '../helpers/fake-vmray.js';
+import { ok, REPLIES } from '../helpers/fake-vmray.js';
 import { BIG_SAMPLE } from '../helpers/fake-vmray-analyses.js';
 
 const k = useAnalysesHarness();
@@ -41,6 +41,17 @@ describe('get_sample_vtis', () => {
     const r = await k.call('get_sample_vtis', { sample_id: 1101 });
     expect(r.json.items[0]).toMatchObject({ category: 'Old Category', score: 2 });
     expect(k.h.fake.count('GET', '/rest/sample/1101/threat_indicators')).toBe(1);
+  });
+
+  it('reads /vtis answered as an object holding the list; an object without one is an outage and is not cached', async () => {
+    k.h.fake.route('GET', '/rest/sample/:id/vtis', () => ok({ threat_indicators: [{ id: 1, category: 'Network Connection', operation: 'Connects to remote host', score: 4, analysis_ids: [9101] }] }));
+    const r = await k.call('get_sample_vtis', { sample_id: 1101, fresh: true });
+    expect(r.isError).toBe(false);
+    expect(r.json.items[0]).toMatchObject({ category: 'Network Connection', score: 4 });
+    k.h.store.db.exec('DELETE FROM cache_objects');
+    k.h.fake.route('GET', '/rest/sample/:id/vtis', () => REPLIES.wrongShape());
+    expect((await k.call('get_sample_vtis', { sample_id: 1101 })).json.error).toBe('upstream_unavailable');
+    expect(k.cacheRows()).toBe(0);
   });
 
   it('pages, filters by min_score and truncates with a literal next call', async () => {
