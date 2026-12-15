@@ -1,14 +1,4 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/vmray-logo-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/logo/vmray-logo.png">
-    <img alt="VMRay" src="docs/logo/vmray-logo.png" height="140">
-  </picture>
-</p>
-
 # vmray-mcp
-
-<sub>The logo is VMRay's own trademark, shown to say which product this server talks to. This project is not made or endorsed by VMRay.</sub>
 
 An MCP (Model Context Protocol) server that gives chatbots and agents access to a **VMRay** malware-analysis
 sandbox: look up samples by hash or id, read verdicts and evidence, and (only when the operator enables it) submit
