@@ -60,6 +60,7 @@ destructive group, and a `limit` clamp without a `limit` argument.
 |---|---|
 | `vmray` | VMRay client bound to this call's AbortSignal: pass to `src/vmray/api/*` functions |
 | `cache` | `ObjectCache` (§6) |
+| `store` | the local store (`db`, `cache`, `history`, `audit`): only for tools that read this server's own records (`local`, `briefing`) |
 | `history.record(entry)` | one local-history row per object returned |
 | `log` | `tool` channel tagged with the tool name (§8) |
 | `signal`, `deadline` | aborted at the time limit; epoch-ms deadline |

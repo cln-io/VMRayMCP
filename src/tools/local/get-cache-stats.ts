@@ -4,7 +4,6 @@
  * retention, DB size. Answers "why did that reply say source: cache" and "how far back does the history go".
  */
 import { z } from 'zod';
-import { storeOf } from '../../cache/index.js';
 import { localDbStats } from '../../cache/stats.js';
 import { defineTool } from '../../mcp/registry.js';
 
@@ -18,7 +17,7 @@ export const getCacheStats = defineTool({
   group: 'local',
   kind: 'read',
   handler: async ctx => {
-    const store = storeOf(ctx.cache);
+    const store = ctx.store;
     const cache = ctx.cache.stats();
     const local = localDbStats(store.db, cache.ttl_sec);
     return {

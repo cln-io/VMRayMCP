@@ -6,7 +6,6 @@
  * count capped (total_is_lower_bound).
  */
 import { z } from 'zod';
-import { storeOf } from '../../cache/index.js';
 import { defineTool } from '../../mcp/registry.js';
 import { ToolError } from '../../mcp/errors.js';
 import { listResult } from '../../mcp/reply.js';
@@ -53,7 +52,7 @@ export const searchLocalHistory = defineTool({
     const until = normTime('until', args.until);
     checkWindow(since, until);
     const limit = args.limit ?? LIMIT.default;
-    const page = storeOf(ctx.cache).history.page({
+    const page = ctx.store.history.page({
       text: args.text, sampleId: args.sample_id, sha256, actor: args.actor, tool: args.tool, action: args.action,
       objectType: args.object_type, verdict: args.verdict, since, until, beforeId: args.before_id, limit,
     });

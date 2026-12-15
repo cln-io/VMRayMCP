@@ -46,6 +46,9 @@ export interface ToolContext {
   /** VMRay with this call's abort signal bound in: pass it to the functions of src/vmray/api/*. */
   vmray: Vmray;
   cache: ObjectCache;
+  /** The whole local store (DB, cache, history, audit tables): for the `local` / `briefing` tools that read this
+   * server's own records. Other tools use `cache` and `history.record`. */
+  store: Store;
   /** Records one local-history row for this caller and tool. */
   history: { record: (e: HistoryEntryInput) => void };
   /** `tool` channel, tagged with the tool name. Fixed messages + ids/counts only; never arguments. */
@@ -269,6 +272,7 @@ export function registerTools(server: McpServer, tools: readonly AnyTool[], base
       const ctx: ToolContext = {
         vmray: deps.client.bind(ac.signal),
         cache: deps.store.cache,
+        store: deps.store,
         history: { record: e => { try { deps.store.history.record(caller.username, def.name, e); } catch (err) { log.cache.warn('history row could not be written', { tool: def.name, error: err instanceof Error ? err.name : 'unknown' }); } } },
         log: log.tool.child({ tool: def.name }),
         signal: ac.signal,

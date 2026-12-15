@@ -8,7 +8,6 @@
  * naming another actor is refused (forbidden), not silently shown their own rows.
  */
 import { z } from 'zod';
-import { storeOf } from '../../cache/index.js';
 import { ToolError } from '../../mcp/errors.js';
 import { defineTool } from '../../mcp/registry.js';
 import { listResult } from '../../mcp/reply.js';
@@ -48,7 +47,7 @@ export const listAuditLog = defineTool({
     const until = normTime('until', args.until);
     checkWindow(since, until);
     const limit = args.limit ?? LIMIT.default;
-    const page = storeOf(ctx.cache).audit.page({
+    const page = ctx.store.audit.page({
       ...(admin ? { actor: args.actor } : { actorSub: ctx.caller.sub }),
       tool: args.tool, group: args.group, outcome: args.outcome, since, until, beforeId: args.before_id, limit,
     });

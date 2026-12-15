@@ -4,7 +4,6 @@
  * characters (`part`, `offset`, `max_chars`); `next_offset` continues.
  */
 import { z } from 'zod';
-import { storeOf } from '../../cache/index.js';
 import { defineTool, type ServerDeps } from '../../mcp/registry.js';
 import type { VmrayClient } from '../../vmray/client.js';
 import { buildSkillsDoc, splitSkillsMarkdown } from './skills-doc.js';
@@ -25,7 +24,7 @@ export const getSkills = defineTool({
   kind: 'read',
   handler: async (ctx, args) => {
     // The reference only LISTS (tools/list etc. on an in-process server): no tool runs, so the VMRay client is never used
-    const deps: ServerDeps = { config: ctx.config, store: storeOf(ctx.cache), client: null as unknown as VmrayClient, submitHold: ctx.submitHold };
+    const deps: ServerDeps = { config: ctx.config, store: ctx.store, client: null as unknown as VmrayClient, submitHold: ctx.submitHold };
     const doc = await buildSkillsDoc(ctx.caller, deps, { mcpUrl: ctx.config.mcp.resourceUrl });
     const part = args.part ?? 'narrative';
     const { narrative, reference } = splitSkillsMarkdown(doc.markdown);
