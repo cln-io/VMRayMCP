@@ -97,6 +97,15 @@ export type AnyTool = ToolDefinition<any>;
 /** Top-level reply keys copied into the audit row of a non-read call (ids only). */
 export const AUDIT_ID_KEYS = ['sample_id', 'submission_id', 'analysis_id', 'job_id', 'sample_ids', 'submission_ids', 'analysis_ids', 'submitted', 'existing_sample_id'] as const;
 
+/**
+ * Identity strings also copied into the audit row (a manage tool's target as read before acting), each only when
+ * it matches its strict pattern: a hex digest and an ISO time can never carry a filename, URL or other argument.
+ */
+export const AUDIT_IDENTITY_KEYS: Readonly<Record<string, RegExp>> = {
+  sample_sha256: /^[0-9a-f]{64}$/,
+  submission_created: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/,
+};
+
 export function clampLimit(value: unknown, l: LimitSpec): number {
   const n = typeof value === 'number' && Number.isFinite(value) ? Math.trunc(value) : l.default;
   return Math.min(l.max, Math.max(l.min, n));
@@ -135,6 +144,10 @@ function auditDetail(result: Record<string, unknown>): Record<string, unknown> |
   for (const k of AUDIT_ID_KEYS) {
     const v = result[k];
     if (typeof v === 'number' || typeof v === 'boolean' || (Array.isArray(v) && v.every(x => typeof x === 'number'))) out[k] = Array.isArray(v) ? v.slice(0, 50) : v;
+  }
+  for (const [k, re] of Object.entries(AUDIT_IDENTITY_KEYS)) {
+    const v = result[k];
+    if (typeof v === 'string' && re.test(v)) out[k] = v;
   }
   return Object.keys(out).length ? out : null;
 }
@@ -225,7 +238,9 @@ export function registerTools(server: McpServer, tools: readonly AnyTool[], base
       const fail = (e: ToolError, outcome: Exclude<AuditOutcome, 'attempt'>, row = true): CallToolResult => {
         trace.outcome = outcome;
         trace.code = e.code;
-        trail.end(outcome, Date.now() - started, e.code, null, row);
+        // A tool may put its target's ids into the error detail (e.g. a delete whose reply was lost): the same
+        // strict key filter as a success, so nothing but ids and identity patterns reaches the row
+        trail.end(outcome, Date.now() - started, e.code, e.detail ? auditDetail(e.detail) : null, row);
         return textResult({
           error: e.code, message: e.message, retryable: e.retryable,
           ...(e.retryAfterSec !== undefined ? { retry_after_sec: e.retryAfterSec } : {}),
