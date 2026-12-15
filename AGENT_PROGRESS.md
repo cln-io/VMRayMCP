@@ -45,9 +45,13 @@ Integrator: merge the five tool branches, apply the decided fixes, consistency p
   src/, docs/ and README no longer do. Decide whether research/ stays in this repo.
 - docs/LIVE-CHECKS.md: run `npm run live-check` and M1-M7 on the first real deployment.
 
-## Live-check fixes (2026-12-15, first production run on VMRay 2026.4.0) — IN PROGRESS
+## Live-check fixes (2026-12-15, first production run on VMRay 2026.4.0)
 Plan: (1) listBounded cursor fallback `_last_id` → `_min_id` (remembered per endpoint), both refused = unsupported;
 (2) newest-first `order: "newest"` behind a runtime capability check + live-check probe P1 (sample/submission:
 `_min_id` accepted, `_order=desc` accepted + descending); (3) L8 (analysis_job_status absent?) and L14 (vtis/mitre
 upstream_unavailable: shape 'array' assumption?) — facts added; (4) docs; (5) tests; (6) commits.
-Status: started.
+Status: DONE except the push/CI glance. Commits: 7a10bb7 (cursor seam + order newest), 376bc7e (VTIs / MITRE
+object-or-array), bc7146a (live-check L3/L8/L11-L15 facts), docs commit after it. Checks: typecheck, lint (0),
+555 tests, build green. Unverified until the next production `node dist/live-check.js`: `_min_id` honoured on
+/rest/sample (L3 cursor_form, L15), `_order=desc` (L15), where analysis_job_status went (L8 *_status_keys),
+/vtis + /mitre_attack shape (L14 raw_*).
