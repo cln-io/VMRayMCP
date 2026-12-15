@@ -40,6 +40,15 @@ Integrator: merge the five tool branches, apply the decided fixes, consistency p
   dark-mode buttons, env defaults hidden behind a toggle, log line alignment); body-limit wording.
 - Smoke: diagnose scenarios D1-D8 + K2 (docs/LOCAL-SMOKE.md); 59/59 PASS.
 
+## Skills over MCP (2026-12-15, branch skills-over-mcp)
+- The briefing is also served as the Agent Skill skill://vmray-mcp/SKILL.md (+ REFERENCE.md) through the MCP Skills
+  extension (SDK 2.5.0 `ext/skills`, SkillsExtension over a per-caller SkillSource; src/tools/briefing/skills-mcp.ts):
+  capability, skills/list, skills/get, resources/read; same generator and split as the skill zip, generated without a
+  time stamp (delivery 'mcp') so digests hold across stateless requests; attached only behind the briefing gate;
+  instructions name the skill URI. Downloads, get_skills and vmray://briefing/skills.md unchanged.
+- Checks: typecheck, lint, 547 tests, build, e2e (10) green. Not run: `npm run smoke` (Docker).
+- Owner: merge the branch; try it once in Claude Code (v2.1.331+, `/skills` shows `vmray:vmray-mcp`).
+
 ## Open (owner)
 - research/*.md (committed before the integration) names other projects and vendors' customers as sources;
   src/, docs/ and README no longer do. Decide whether research/ stays in this repo.

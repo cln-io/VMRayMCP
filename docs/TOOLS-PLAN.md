@@ -71,7 +71,7 @@ take `fresh: true` and say `source` / `fetched_at`.
 | tool | kind | endpoint(s) | confidence | notes |
 |---|---|---|---|---|
 | `get_documentation` | read | `docs/topics/*.md` | — | also resources `vmray://docs/<topic>` |
-| `get_skills` | read | generated from the live registry of this caller | — | also resource `vmray://briefing/skills.md`, `GET /skills.md`, downloads (docs/mcp-skills.md) |
+| `get_skills` | read | generated from the live registry of this caller | — | also resource `vmray://briefing/skills.md`, the Agent Skill `skill://vmray-mcp/SKILL.md` (MCP Skills extension), `GET /skills.md`, downloads (docs/mcp-skills.md) |
 
 Prompts: `triage_hash`, `explain_verdict`, `hunt_iocs`, `submit_and_follow` (the last only when submitting is on).
 
