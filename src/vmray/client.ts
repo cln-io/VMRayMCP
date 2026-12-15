@@ -14,7 +14,7 @@
  *  - classifies failures into VmrayError kinds (errors.ts), with 429 / quota recognition (classify.ts).
  *
  * Retries: READS (GET) are retried ONCE after a short pause on `network` errors and HTTP 502/503/504, if the
- * caller's signal is still live. A POST (submit, manage) is never retried: a lost reply may still have spent quota.
+ * caller's signal is still live. A POST or DELETE (submit, manage) is never retried: a lost reply may still have spent quota or deleted.
  */
 import { readFileSync } from 'node:fs';
 import tls from 'node:tls';
@@ -77,6 +77,11 @@ export interface Vmray {
   getJson<S extends DataShape>(path: string, shape: S, opts?: CallOptions): Promise<VmrayReply<ShapeOf<S>>>;
   postForm(path: string, form: FormData, opts?: CallOptions): Promise<VmrayReply<Record<string, unknown>>>;
   getBinary(path: string, opts: BinaryOptions): Promise<BinaryReply>;
+  /**
+   * A POST without a form or a DELETE (manage endpoints: tags, delete). NEVER retried. A 2xx counts only with
+   * `{ result: 'ok' }`; `data` may be absent (VMRay's tag endpoints answer `{ result: 'ok' }` alone) and is then null.
+   */
+  mutate(method: 'POST' | 'DELETE', path: string, opts?: CallOptions): Promise<VmrayReply<unknown>>;
   /** Base URL of the VMRay web UI (for webif links built locally). */
   readonly baseUrl: string;
   /** The default per-request budget (VMRAY_TIMEOUT_MS); slow endpoints pass a multiple of it. */
@@ -169,6 +174,14 @@ export function requireVmrayData<S extends DataShape>(body: unknown, shape: S, e
   return data as ShapeOf<S>;
 }
 
+/** The envelope rule of manage replies: `{ result: 'ok' }` (data optional → null), else not_envelope. */
+export function requireVmrayOk(body: unknown, endpoint: string): unknown {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || (body as Record<string, unknown>).result !== 'ok') {
+    throw new VmrayError('not_envelope', 'reply is not a VMRay `result: ok` envelope (something in front of VMRay answered)', { endpoint });
+  }
+  return (body as Record<string, unknown>).data ?? null;
+}
+
 export class VmrayClient {
   private readonly dispatcher: Dispatcher;
   private readonly retryPauseMs: number;
@@ -190,6 +203,7 @@ export class VmrayClient {
       getJson: (path, shape, opts) => this.getJson(path, shape, signal, opts),
       postForm: (path, form, opts) => this.postForm(path, form, signal, opts),
       getBinary: (path, opts) => this.getBinary(path, signal, opts),
+      mutate: (method, path, opts) => this.mutate(method, path, signal, opts),
     };
   }
 
@@ -224,6 +238,15 @@ export class VmrayClient {
     const body = parseJson(buf.bytes);
     const data = requireVmrayData(body, 'object', endpoint);
     return { data, fetchedAt: buf.fetchedAt, continuationId: continuationOf(body) } as VmrayReply<Record<string, unknown>>;
+  }
+
+  async mutate(method: 'POST' | 'DELETE', path: string, signal: AbortSignal, opts: CallOptions = {}): Promise<VmrayReply<unknown>> {
+    const endpoint = opts.endpoint ?? endpointLabel(method, path);
+    // Never retried: a lost reply may already have changed or deleted something
+    const buf = await this.send(method, path, signal, { ...opts, endpoint }, 'application/json', undefined, opts.maxBytes ?? this.cfg.maxResponseBytes);
+    const body = parseJson(buf.bytes);
+    const data = requireVmrayOk(body, endpoint);
+    return { data, fetchedAt: buf.fetchedAt, continuationId: null } as VmrayReply<unknown>;
   }
 
   async getBinary(path: string, signal: AbortSignal, opts: BinaryOptions): Promise<BinaryReply> {
@@ -261,7 +284,7 @@ export class VmrayClient {
     }
   }
 
-  private async send(method: 'GET' | 'POST', path: string, outer: AbortSignal, opts: CallOptions & { endpoint: string }, accept: string, form: FormData | undefined, maxBytes: number): Promise<BinaryReply> {
+  private async send(method: 'GET' | 'POST' | 'DELETE', path: string, outer: AbortSignal, opts: CallOptions & { endpoint: string }, accept: string, form: FormData | undefined, maxBytes: number): Promise<BinaryReply> {
     const endpoint = opts.endpoint;
     const url = this.url(path, opts.query);
     if (outer.aborted) throw new VmrayError('aborted', 'the tool call was cancelled before the request was sent', { endpoint });

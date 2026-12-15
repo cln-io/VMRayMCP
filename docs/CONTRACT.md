@@ -159,6 +159,8 @@ VMRay's own text goes only into `detail.vmray_message`. The closed vocabulary (a
 - Every body read is byte-capped (`VMRAY_MAX_RESPONSE_BYTES`, `maxBytes` per call; error bodies 16 KiB).
 - Reads are retried once on network errors and 502/503/504, never on a timeout (the tool deadline would pass).
   POSTs and DELETEs are never retried (a lost reply may already have spent quota or deleted).
+  Manage endpoints without a form (tag POST, DELETE) go through `ctx.vmray.mutate(method, path, opts)`: the 2xx
+  envelope is `{ result: 'ok' }` with `data` optional (null when absent).
 - **Quota classification runs on the FULL, untruncated error text** (bounded only by the body byte cap); every
   echo of what we sent is stripped first, and a text that ends in a cut echo is never a quota refusal (fail
   closed). Truncate only the copy kept for display (`vmrayMessage`), after classifying. Pass every value you
@@ -181,7 +183,10 @@ return the ids acted on (they are copied into the audit row: `AUDIT_ID_KEYS`).
   outcome, code, ms). Arguments themselves are NEVER logged: no hash, URL, filename, comment or tag in any log
   line. Log ids and counts as fields; messages are fixed text.
 - Never log the bearer token, the VMRay API key or a VMRay error text (it can echo arguments).
-- Audit table rows (non-read and audited groups): actor, tool, kind, group, args digest, outcome, code, ms, ids.
+- Audit table rows (non-read and audited groups): actor, tool, kind, group, args digest, outcome, code, ms, ids
+  (`AUDIT_ID_KEYS`, plus the strict-pattern identity keys `sample_sha256` and `submission_created`), taken from the
+  reply, or from a `ToolError`'s `detail` on failure (a tool puts its target's ids there so a failed or lost
+  change still names what it touched).
   The row is written as `attempt` BEFORE the upstream call; if that write fails the call is refused
   (`audit_unavailable`) and VMRay is not contacted. The outcome replaces it after the call; a failed outcome write
   is logged at error level (the call cannot be undone) and the row stays `attempt`.
