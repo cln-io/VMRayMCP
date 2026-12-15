@@ -108,6 +108,9 @@ summary_vtis, the real web-archive member names (L13 ignored_shapes / total).
 ## Upgrade: Node + dependencies (2026-12-16)
 - [x] Node 24 → 26 (26 is the current LTS "Lithium"; 27 is only alpha): Dockerfile, engines, CI node-version,
       @types/node ^26, README/CLAUDE.md "requires" lines. typecheck, lint, 600 tests, build green locally (Node 26.13).
-- [ ] dependency updates (@playwright/test 1.66, typescript 7 major) + action pins
-- [ ] overrides for glob / minimatch alerts, npm audit 0
-- [ ] docker image check, push, CI
+- [x] deps: @playwright/test 1.66, lockfile refreshed (npm update). HELD: typescript 7 (typescript-eslint 8.76 peer
+      <6.1, ts-jest 29.4 peer <7; lint fails "typescript-eslint does not support TS 7.0").
+- [x] CI pins: checkout v7.0.1, setup-node v7.2.0; docker actions already latest (comments now exact). actionlint ok.
+- [x] overrides glob ^14.0.6, minimatch ^11.0.8 → npm audit 0. typecheck, lint, 600 tests, coverage run, build,
+      docker image (node v26.15.0, `version` ok) green. e2e not run locally (1.66 browsers not installed).
+- [ ] push, CI
