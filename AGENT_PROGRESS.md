@@ -19,8 +19,13 @@ Integrator: merge the five tool branches, apply the decided fixes, consistency p
   - k docs/LIVE-CHECKS.md + npm run live-check (974b733)
 - Also: src comments name source kinds, not companies (e15c989); force/reanalyze doc fix (018301b).
 
-## In progress
-- STEP 3: build + start dist + /healthz; all-groups test; cross-group naming review.
+- STEP 3: typecheck, lint, 454 tests, build green; `node dist/index.js` with a placeholder env: /healthz 200,
+  /mcp 503 without JWKS / 401 without a token with it; tests/mcp/all-groups.test.ts (34 tools, hints, confirm,
+  audit row, matrix coverage); naming review (ids sample_id / analysis_id / submission_id / job_id everywhere,
+  `hash`, VMRay lists after_id, local lists before_id, page-local offset).
+- STEP 4: five worktrees removed, tools/* branches deleted (local + remote); the per-branch progress files
+  folded in here / docs/LIVE-CHECKS.md / docs/TOOLS-PLAN.md and deleted. (`feature/diagnose` worktree is not
+  ours: left alone.)
 
-## Next
-- STEP 4: remove worktrees, delete tools/* branches (local + remote), delete AGENT_PROGRESS_*.md, push, CI green.
+## In progress
+- CI: watch the main run, fix until green.
