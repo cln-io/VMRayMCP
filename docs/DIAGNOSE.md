@@ -65,6 +65,9 @@ The following never appear on the page, in the API, in the report or in CLI outp
   of `loopback`, `private-ip`, `public-ip`, `service-name`, `internal-name`, `dns-name`, so two variables can be
   compared ("same host?") without naming either.
 
+VMRay ids and sample hashes are object identifiers, not secrets: `cache list`, `cache show` and `history` show them
+(the report and the page do not need them).
+
 The **paste-safe report** goes further. It replaces user names with `user#<fingerprint>` and identity-provider
 group and scope names with set / not set, and it scrubs every URL and every value of a configured secret. The
 JSON replies are scrubbed once more as a last line of defence.
@@ -129,17 +132,52 @@ of `npm test`; CI runs it as its own job.
 
 ## The CLI
 
+`node dist/cli/index.js help` prints the commands grouped as below. An unknown command names the nearest real one
+(`stor` → `did you mean: store`). Output is one fact per line and at most 120 columns, so a screenshot of a remote
+console holds it.
+
+**Health**
+
 | Command | What it does |
 |---|---|
 | `doctor [--quick] [--verbose]` | Every check. Exits 1 on an error finding. `--quick` makes no network calls. |
 | `config [--all]` | Configuration findings and the variable table. |
-| `vmray ping` | DNS, TLS, reach, the key, the version and latency. |
-| `vmray quota` | Both quota pools. The submission hold appears only with `--url`, because it lives in the server's memory. |
 | `token explain <jwt\|->` | `-` reads stdin, so the token stays out of shell history. Exits 1 if the token would be refused. `--no-verify` skips the JWKS. |
+| `live-check [--only L3,L8] [--full]` | The read-only live check of docs/LIVE-CHECKS.md (`src/live-check.ts`, the same code as `node dist/live-check.js`, which still prints its JSON report), one line per item: id, outcome, facts cut to the line. `--only` filters what is printed (every item still runs: later items reuse what earlier ones found); `--full` prints every fact wrapped; `--json` the raw items. Exits 1 when an item is `error` or `differs`. In-memory store, read groups only. |
+| `version` | Build version, git sha, build date, Node version, schema version, tool groups on / off. |
+
+**Store & cache** (the local DB, opened read-only; `--url` is refused: run them inside the container)
+
+| Command | What it does |
+|---|---|
+| `store` | DB path; sizes of the db, `-wal` and `-shm` files; journal mode; schema version (and this build's); index count; rows per table; free disk; the newest write error in the events table (an `error` line of the `cache` / `audit` channel). Exits 1 when there is no DB to read, its schema is newer than the build, or the volume is almost full. |
+| `cache stats` | Cache on/off and the TTL in force; objects, bytes and past-TTL entries; oldest / newest `fetched_at`; objects, bytes and hits per type; the hit share of tool calls over 1 h and 24 h (cache vs live); per tool over 24 h the calls answered from the cache and live with the median latency of each, and how many times faster the cache was. |
+| `cache list [--type --limit --since]` | Cached objects, newest first: type, object id, `fetched_at`, age, expiry, bytes, hits. Ids are VMRay numeric ids or hashes (shortened on screen, whole in `--json`); a URL lookup is shown as `url#<fingerprint>`, never the URL. |
+| `cache show <type> <id> [--body]` | One object: metadata and its top-level key names (array: row count and the first row's key names). `--body` prints the stored JSON with every string under a name / URL / file / path / tag / mail / … key replaced by `<redacted N chars>`, URLs replaced, cut at 16 KiB. A hash takes its shortened form; a URL lookup its `url#…` id. |
+| `cache probe <tool> <json>` | Proof of the cache: runs ONE read tool twice in process (first with `fresh: true` when the tool has it = a live read, then normally) and prints source and latency of each call and the speed-up, or why the object was not cached (`analysis not judged final: submission_unknown`, cache off, the tool never caches, …). It uses an in-memory store and the read groups only: the server's DB is neither read nor written. Refuses non-read tools, audited groups (downloads) and the `local` / `briefing` tools. |
+
+**Activity**
+
+| Command | What it does |
+|---|---|
 | `logs [--follow] [--level --component --tool --caller --outcome --request --since 15m --until --q --type --limit]` | Locally from `diag_events`; with `--url`, from the ring buffer. |
 | `calls [--tool --caller --outcome --since --limit]` | Tool calls with per-tool statistics. |
 | `audit [--limit]` | Recent audit rows. |
+| `history [--limit --since --action --type]` | The lookup / submit history table, newest first: id, time, caller as `user#<fingerprint>`, tool, action, object type and id, sample id, verdict, cache / live. Never the URL of a URL sample (`--json` says `has_url`). |
 | `report [--quick]` | The paste-safe report. |
+
+**VMRay**
+
+| Command | What it does |
+|---|---|
+| `vmray ping` | DNS, TLS, reach, the key, the version and latency. |
+| `vmray quota` | Both quota pools. The submission hold appears only with `--url`, because it lives in the server's memory. |
+| `vmray get <path> [--query k=v …] [--values]` | ONE raw GET with the server's own key, to check an endpoint's shape: HTTP status, outcome, envelope, whether a continuation follows, the shape (array length and the first row's key names, or the object's key names). Values only with `--values`, cut at 16 KiB and redacted like `cache show --body`. GET only, paths under `/rest/` only, plain segments; refuses anything that looks like a download (`archive`, `report`, `file`, `download`, `screenshots`, `*.zip`, …). One `audit` log line on stderr (`operator vmray get`: endpoint template, query key names, status, outcome, ms; never an id, a hash or a query value). The DB stays read-only, so there is no audit row. |
+
+**MCP**
+
+| Command | What it does |
+|---|---|
 | `mcp list --token-file <f\|->` | The tools the caller gets. |
 | `mcp call <tool> [json] --token-file <f\|->` | Calls ONE tool as that caller, in process, or against `<url>/mcp` with `--url`. Non-read tools and tools of audited groups need `--allow-mutating`; a tool outside the caller's list is refused either way. |
 
@@ -150,7 +188,9 @@ Control characters from log text are replaced before they reach a terminal.
 server's `/diagnose` API. Tokens are never taken from a flag value.
 
 **Inside the container:** `docker exec <c> node dist/cli/index.js doctor`. It sees the same environment and opens
-the DB read-only: no migration, no prune.
+the DB read-only: no migration, no prune, and no cache read that counts a hit or drops an expired entry
+(`tests/diagnose/cli-inspect.test.ts` snapshots every table and the file before and after every local command).
+`cache probe`, `live-check` and `vmray get` talk to VMRay with free reads only and use an in-memory store.
 
 **HEALTHCHECK** stays `wget /healthz`. `doctor --quick` would turn a configuration error, which needs a person,
 into a restart loop, and would start a second Node process every 30 s. Run `doctor` from monitoring instead if
@@ -229,6 +269,24 @@ you want it scheduled.
 - **Look:** `doctor` or the config card: every configuration error by name. The startup log line names them too.
 - **Fix:** each error's fix line, then restart. The 503 body names nothing on purpose: an unauthenticated caller
   learns nothing about the configuration.
+
+### Is the cache working? (was the database built, and is the cache fast?)
+- **Look:**
+  1. `store`: the DB path and file size, journal mode `wal`, schema = this build, `cache_objects` rows > 0. No DB =
+     the server never wrote here: check `VMRAY_MCP_DB_PATH` and the `/data` volume.
+  2. `cache stats`: cache `on` and the TTL; objects per type; the hit share over 1 h / 24 h; per tool the median
+     latency from the cache vs live and how many times faster (`get_analysis 2 3 ms 2 400 ms 133.3x`). A tool with
+     only `live` calls never repeats an object, or its objects are not final.
+  3. `cache probe get_analysis '{"analysis_id":<id>}'`: the proof. `call 1 live …`, `call 2 cache …`, `speed-up` =
+     the cache works for that object. `NOT CACHED` names the reason.
+  4. `cache list --type analysis` and `cache show analysis <id>`: what is stored, how old, when it expires.
+- **Fix:**
+  - cache `OFF`: `VMRAY_MCP_CACHE_TTL_SEC` is 0;
+  - `analysis not judged final: submission_unknown` / `no_result_field`: VMRay gave no job status and the finish
+    rule could not prove the analysis finished (docs/LIVE-CHECKS.md L8, L16); nothing unproven is ever cached;
+  - `object not final`: VMRay is still working on it; ask again later;
+  - many `past TTL` entries: normal, they are removed at their next read;
+  - `write err` in `store`: disk space and volume permissions.
 
 ### Slow answers
 - **Look:**
