@@ -322,7 +322,7 @@ function section7(v: View): string {
   if (v.has('get_analysis_screenshots')) {
     wf.push(`### Show me the screenshots
 1. ${anyOf(v, ['list_analyses'])}${v.has('list_analyses') ? ' { sample_id } → pick a Web or Dynamic analysis (Static has none).' : 'Take the analysis_id from the sample or submission.'}
-2. ${code('get_analysis_screenshots')} { analysis_id } (a few per call; \`offset\` for more). Describe what the page imitates (brand, login form).`);
+2. ${v.has('list_analysis_screenshots') ? `${code('list_analysis_screenshots')} { analysis_id } → pick a few distinct frames, then ` : ''}${code('get_analysis_screenshots')} { analysis_id${v.has('list_analysis_screenshots') ? ', indexes' : ''} } (a few per call; \`offset\` for more). Describe what the page imitates (brand, login form).`);
   }
   if (v.has('submit_url') || v.has('submit_file') || v.has('submit_email')) {
     wf.push(`### Submit and poll
@@ -392,7 +392,7 @@ function section11(v: View): string {
     ['Why this verdict?', ['get_sample_vtis', 'get_sample_tree', 'get_sample_threat_names']],
     ['Indicators to block', ['get_sample_iocs']],
     ['ATT&CK techniques', ['get_sample_mitre']],
-    ['Screenshots', ['list_analyses', 'get_analysis_screenshots']],
+    ['Screenshots', ['list_analyses', 'list_analysis_screenshots', 'get_analysis_screenshots']],
     ['Report / summary detail', ['get_analysis_summary', 'get_analysis_file', 'get_sample_report']],
     ['Recent activity in VMRay', ['list_samples', 'list_submissions', 'list_submissions_finished', 'get_analysis', 'get_reputation']],
     ['Quota left', ['get_quota']],

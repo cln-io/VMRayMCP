@@ -39,6 +39,7 @@ All lists: `limit` (clamped), `after_id` cursor (→ `_last_id`, `_order=asc`) v
 
 | tool | endpoint(s) | inputs | bounds / notes |
 |---|---|---|---|
+| `list_analysis_screenshots` | `GET /rest/analysis/{id}/archive?filenames=screenshots/*` (ZIP) | `analysis_id`, `offset`, `limit` ≤ 100 | metadata only, no image bytes |
 | `get_analysis_screenshots` | `GET /rest/analysis/{id}/archive/screenshots` (≥ 2023.4) or `archive?filenames=screenshots/*` (ZIP) | `analysis_id`, `offset`, `limit` ≤ `VMRAY_MCP_MAX_IMAGES` | MCP image content; per-file cap `VMRAY_MCP_MAX_IMAGE_BYTES`; ZIP entry count ≤ `VMRAY_MCP_MAX_ARCHIVE_ENTRIES`; total ≤ `VMRAY_MCP_MAX_ARCHIVE_BYTES` |
 | `get_analysis_file` | `GET /rest/analysis/{id}/archive/{path}` | `analysis_id`, `path` from an ALLOW LIST (`logs/summary_v2.json`, `logs/summary.json`, `additional/vti_result.json`, `additional/yara_result.json`, `logs/stix-report.xml`) | JSON as bounded excerpt; arbitrary paths refused (dropped files = malware → `downloads`) |
 | `get_sample_report` | `GET /rest/sample/{id}/report` (PDF) | `sample_id` | not inlined: an MCP resource link with size; cap `VMRAY_MCP_MAX_REPORT_BYTES` |

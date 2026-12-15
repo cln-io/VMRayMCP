@@ -54,6 +54,7 @@ export const TOOL_GUIDE: Readonly<Record<string, ToolGuide>> = {
   get_reputation: { group: 'analyses', task: 'lookup', text: 'Reputation-lookup results for a sample or submission (may be `unsupported`).' },
   get_analysis_summary: { group: 'analyses', task: 'behaviour', text: 'Bounded excerpts of one analysis\'s summary report (processes, network, files) by section, for detail beyond the VTIs.' },
   // media
+  list_analysis_screenshots: { group: 'media', task: 'media', text: 'Which screenshots one analysis has (index, size, time, duplicates), no image bytes. Call it first and pick a few distinct frames for `get_analysis_screenshots`.' },
   get_analysis_screenshots: { group: 'media', task: 'media', text: 'Screenshots of one analysis as images (a few per call; `offset` for more). Take the analysis_id from `list_analyses`; Web and Dynamic analyses have them, Static never.' },
   get_analysis_file: { group: 'media', task: 'media', text: 'One report file of an analysis from a fixed allow list (summary JSON, VTI/YARA results, STIX). Never dropped files.' },
   get_sample_report: { group: 'media', task: 'media', text: 'The sample\'s PDF report as a resource link with its size (not inlined).' },
