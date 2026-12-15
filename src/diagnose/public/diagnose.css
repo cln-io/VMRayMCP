@@ -2,7 +2,7 @@
 :root {
   --bg: #f6f7f9; --panel: #ffffff; --text: #1c2330; --muted: #667085; --line: #e3e6eb; --accent: #2f6fdf;
   --ok: #1f8a4c; --ok-bg: #e7f6ee; --info: #2f6fdf; --info-bg: #e9f0fd; --warn: #a86400; --warn-bg: #fff4e0;
-  --error: #c0322b; --error-bg: #fdeceb; --code-bg: #f1f3f6; --hover: #f2f5fa;
+  --error: #c0322b; --error-bg: #fdeceb; --code-bg: #f1f3f6; --hover: #f2f5fa; --on-accent: #ffffff;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   color-scheme: light dark;
@@ -11,7 +11,7 @@
   :root {
     --bg: #12151b; --panel: #1a1f27; --text: #e4e8ef; --muted: #98a2b3; --line: #2b323d; --accent: #6d9cf2;
     --ok: #55c48a; --ok-bg: #16301f; --info: #7aa7f5; --info-bg: #18243a; --warn: #f0b04a; --warn-bg: #352812;
-    --error: #f2736b; --error-bg: #3a1b1a; --code-bg: #20262f; --hover: #212834;
+    --error: #f2736b; --error-bg: #3a1b1a; --code-bg: #20262f; --hover: #212834; --on-accent: #0d1420;
   }
 }
 * { box-sizing: border-box; }
@@ -21,7 +21,7 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 h2 { font-size: 15px; margin: 22px 0 8px; }
 a { color: var(--accent); }
 button, .button {
-  font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff;
+  font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent);
   cursor: pointer; text-decoration: none; display: inline-block; line-height: 1.4;
 }
 button.quiet, .button { background: transparent; color: var(--accent); }
@@ -47,11 +47,15 @@ main { padding: 14px 20px 40px; max-width: 1500px; }
 .sev-error { background: var(--error-bg); color: var(--error); }
 .badge { display: inline-block; min-width: 44px; text-align: center; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
 
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 14px; }
+/* Columns, not a grid: cards differ a lot in height, so they stack in each column without row gaps */
+.cards { columns: 400px 3; column-gap: 14px; }
+.cards > .card { break-inside: avoid; margin: 0 0 14px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .card > header { display: flex; justify-content: space-between; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--line); }
-.card > header h3 { margin: 0; font-size: 14px; text-transform: capitalize; }
-.finding { padding: 8px 14px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 54px 1fr; gap: 2px 8px; }
+.card > header h3 { margin: 0; font-size: 14px; }
+.card > header .ms { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.finding { padding: 8px 14px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 2px 8px; }
+.finding > .badge { align-self: start; margin-top: 2px; }
 .finding:last-child { border-bottom: 0; }
 .finding .title { font-weight: 600; }
 .finding .detail, .finding .fix { grid-column: 2; font-size: 13px; overflow-wrap: anywhere; }
@@ -82,6 +86,9 @@ th, td { text-align: left; padding: 5px 9px; border-bottom: 1px solid var(--line
 th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
 td.wrap { overflow-wrap: anywhere; min-width: 220px; }
+td.nowrap { white-space: nowrap; }
+tbody tr:hover td { background: var(--hover); }
+.section-note { margin: 4px 0 10px; }
 
 .token-form { max-width: 980px; }
 .kv { display: grid; grid-template-columns: 180px 1fr; gap: 3px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 10px 14px; max-width: 980px; }
@@ -96,3 +103,13 @@ body.login { display: grid; place-items: center; min-height: 100vh; }
 .login-box h1 { font-size: 18px; margin-top: 0; }
 .login-form { display: flex; flex-direction: column; gap: 8px; }
 .login-msg { background: var(--error-bg); color: var(--error); padding: 6px 10px; border-radius: 6px; }
+
+/* Narrow windows: the header scrolls away (sticky would eat half the screen), tighter padding */
+@media (max-width: 720px) {
+  .top { position: static; padding: 10px 12px; }
+  .tabs { padding: 0 8px; }
+  .tabs a { padding: 8px 8px; }
+  main { padding: 12px 12px 32px; }
+  .kv { grid-template-columns: 1fr; }
+  .kv dt { margin-top: 6px; }
+}

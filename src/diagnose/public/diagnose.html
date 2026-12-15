@@ -100,6 +100,10 @@
 
   <section id="tab-env" class="tab" hidden>
     <p class="muted">Names and states only: never a value. URLs show the scheme, a host class and a 6-hex fingerprint of the host.</p>
+    <div class="toolbar">
+      <label class="check"><input type="checkbox" id="env-defaults"> Also show the variables left at their default</label>
+      <span id="env-count" class="muted"></span>
+    </div>
     <div class="scroll"><table id="env-table"></table></div>
   </section>
 </main>

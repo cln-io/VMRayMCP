@@ -77,10 +77,13 @@
   window.addEventListener('hashchange', showTab);
 
   // ---------------------------------------------------------------- overview
+  const AREA_LABELS = { config: 'Configuration', vmray: 'VMRay', oauth: 'Sign-in (OAuth)', store: 'Local store', activity: 'Activity (24 h)' };
   function renderSummary(s, live) {
     const v = $('verdict');
     v.className = 'pill sev-' + s.verdict;
-    v.textContent = s.verdict === 'ok' ? 'all good' : s.verdict === 'info' ? 'ok (notes)' : s.verdict === 'warn' ? 'warnings' : 'errors';
+    const n = s.counts || {};
+    const plural = (k, word) => (n[k] ? n[k] + ' ' + word + (n[k] === 1 ? '' : 's') : null);
+    v.textContent = s.verdict === 'ok' || s.verdict === 'info' ? 'all good' : [plural('error', 'error'), plural('warn', 'warning')].filter(Boolean).join(' · ');
     const b = s.build || {};
     $('meta').textContent = 'version ' + b.version + (b.git_sha ? ' (' + b.git_sha + ')' : '') + ' · node ' + s.node
       + (s.uptime_sec !== null ? ' · up ' + Math.round(s.uptime_sec / 60) + ' min' : '')
@@ -89,7 +92,7 @@
     const cards = clear($('cards'));
     for (const a of s.areas) {
       const card = el('article', { class: 'card' }, [
-        el('header', null, [el('h3', null, a.area), el('span', { class: 'pill sev-' + a.verdict }, a.verdict + ' · ' + a.ms + ' ms')]),
+        el('header', null, [el('h3', null, [AREA_LABELS[a.area] || a.area, el('span', { class: 'ms' }, a.ms + ' ms')]), el('span', { class: 'pill sev-' + a.verdict }, a.verdict === 'error' ? 'error' : a.verdict)]),
       ]);
       const order = { error: 0, warn: 1, info: 2, ok: 3 };
       for (const f of a.findings.slice().sort((x, y) => order[x.severity] - order[y.severity])) {
@@ -263,7 +266,7 @@
         { label: 'cache / live', value: (t) => t.cache + ' / ' + t.live }, { label: 'codes', value: (t) => Object.entries(t.codes).map(([k, v]) => k + ':' + v).join(' ') },
       ], a.tools, 'No tool calls in the window.');
       const callCols = [
-        { label: 'time', value: (c) => fmtTime(c.at) }, { label: 'tool', value: (c) => c.tool }, { label: 'group', value: (c) => c.tool_group },
+        { label: 'time', cls: 'nowrap', value: (c) => fmtTime(c.at) }, { label: 'tool', value: (c) => c.tool }, { label: 'group', value: (c) => c.tool_group },
         { label: 'caller', value: (c) => c.actor }, { label: 'sub', value: (c) => c.actor_sub }, { label: 'outcome', value: (c) => c.outcome },
         { label: 'code', value: (c) => c.code }, { label: 'ms', cls: 'num', value: (c) => c.ms }, { label: 'source', value: (c) => c.source },
         { label: 'request', value: (c) => requestChip(c.request_id) },
@@ -271,7 +274,7 @@
       table('calls-table', callCols, ev.events, 'No tool calls recorded yet.');
       table('slow-table', callCols, a.slowest, 'No tool calls in the window.');
       table('audit-table', [
-        { label: 'id', cls: 'num', value: (r) => r.id }, { label: 'time', value: (r) => fmtTime(r.at) }, { label: 'actor', value: (r) => r.actor },
+        { label: 'id', cls: 'num', value: (r) => r.id }, { label: 'time', cls: 'nowrap', value: (r) => fmtTime(r.at) }, { label: 'actor', value: (r) => r.actor },
         { label: 'tool', value: (r) => r.tool }, { label: 'kind', value: (r) => r.kind }, { label: 'outcome', value: (r) => r.outcome },
         { label: 'code', value: (r) => r.code }, { label: 'ms', cls: 'num', value: (r) => r.ms }, { label: 'args digest', value: (r) => el('code', null, r.args_digest) },
         { label: 'ids', cls: 'wrap', value: (r) => (r.detail ? JSON.stringify(r.detail) : '') },
@@ -288,7 +291,7 @@
         { label: 'bytes', cls: 'num', value: (e) => e.bytes }, { label: 'outcomes', value: (e) => Object.entries(e.outcomes).map(([k, v]) => k + ':' + v).join(' ') },
       ], a.endpoints, 'No VMRay calls in the window.');
       table('upstream-table', [
-        { label: 'time', value: (c) => fmtTime(c.at) }, { label: 'endpoint', value: (c) => el('code', null, c.endpoint) }, { label: 'status', cls: 'num', value: (c) => c.status },
+        { label: 'time', cls: 'nowrap', value: (c) => fmtTime(c.at) }, { label: 'endpoint', value: (c) => el('code', null, c.endpoint) }, { label: 'status', cls: 'num', value: (c) => c.status },
         { label: 'outcome', value: (c) => c.outcome }, { label: 'ms', cls: 'num', value: (c) => c.ms }, { label: 'bytes', cls: 'num', value: (c) => c.bytes },
         { label: 'request', value: (c) => requestChip(c.request_id) },
       ], ev.events, 'No VMRay calls recorded yet.');
@@ -301,24 +304,33 @@
       $('auth-window').textContent = '(last ' + r.window_hours + ' h)';
       table('refusal-codes', [
         { label: 'code', value: (c) => el('code', null, c.code) }, { label: 'count', cls: 'num', value: (c) => c.count }, { label: 'HTTP', value: (c) => c.statuses.join('/') },
-        { label: 'users', cls: 'num', value: (c) => c.users }, { label: 'last', value: (c) => fmtTime(c.last_at) }, { label: 'meaning', cls: 'wrap', value: (c) => c.meaning },
+        { label: 'users', cls: 'num', value: (c) => c.users }, { label: 'last', cls: 'nowrap', value: (c) => fmtTime(c.last_at) }, { label: 'meaning', cls: 'wrap', value: (c) => c.meaning },
         { label: 'fix', cls: 'wrap', value: (c) => c.fix },
       ], r.by_code, 'No refused requests in the window.');
       table('refusal-table', [
-        { label: 'time', value: (c) => fmtTime(c.at) }, { label: 'HTTP', cls: 'num', value: (c) => c.status }, { label: 'code', value: (c) => el('code', null, c.code) },
+        { label: 'time', cls: 'nowrap', value: (c) => fmtTime(c.at) }, { label: 'HTTP', cls: 'num', value: (c) => c.status }, { label: 'code', value: (c) => el('code', null, c.code) },
         { label: 'user', value: (c) => (c.actor ? c.actor + (c.detail && c.detail.user_verified ? '' : ' (claimed, unverified)') : '') },
         { label: 'reason', cls: 'wrap', value: (c) => c.msg }, { label: 'request', value: (c) => requestChip(c.request_id) },
       ], r.recent, 'No refusals recorded.');
     } catch (e) { toast('Refusals failed: ' + e.message); }
   }
 
+  let envRows = [];
+  function renderEnv() {
+    const all = $('env-defaults').checked;
+    const rows = all ? envRows : envRows.filter((v) => v.state !== 'default');
+    $('env-count').textContent = rows.length + ' of ' + envRows.length + ' variables' + (all ? '' : ' (the rest are at their default)');
+    table('env-table', [
+      { label: 'variable', value: (v) => el('code', null, v.name) }, { label: 'state', cls: 'nowrap', value: (v) => el('span', { class: 'badge ' + ({ missing: 'sev-error', error: 'sev-error', set: 'sev-info', 'secret-set': 'sev-ok', default: '' }[v.state] || '') }, v.state) },
+      { label: 'note', cls: 'wrap', value: (v) => v.note },
+    ], rows, 'Every variable is at its default.');
+  }
+  $('env-defaults').addEventListener('change', renderEnv);
+
   async function loadEnv() {
     try {
-      const r = await api('/diagnose/api/env');
-      table('env-table', [
-        { label: 'variable', value: (v) => el('code', null, v.name) }, { label: 'state', value: (v) => el('span', { class: 'badge ' + ({ missing: 'sev-error', error: 'sev-error', set: 'sev-info', 'secret-set': 'sev-ok', default: '' }[v.state] || '') }, v.state) },
-        { label: 'note', cls: 'wrap', value: (v) => v.note },
-      ], r.rows);
+      envRows = (await api('/diagnose/api/env')).rows;
+      renderEnv();
     } catch (e) { toast('Environment failed: ' + e.message); }
   }
 
