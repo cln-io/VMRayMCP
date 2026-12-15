@@ -6,11 +6,10 @@ import { installSampleWorld, MD5_1101, SHA1_1101 } from '../helpers/fake-vmray-s
 let h: Harness;
 let token: string;
 
-beforeAll(async () => { h = await startHarness(); token = await h.token(); });
+beforeAll(async () => { h = await startHarness(); token = await h.token(); installSampleWorld(h.fake); });
 afterAll(async () => { await h.close(); });
 beforeEach(() => {
   h.fake.reset();
-  installSampleWorld(h.fake);
   h.store.db.exec('DELETE FROM cache_objects; DELETE FROM history;');
 });
 

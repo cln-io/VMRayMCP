@@ -7,11 +7,10 @@ let h: Harness;
 let token: string;
 const listRequests = (): Array<{ path: string; query: URLSearchParams }> => h.fake.requests.filter(r => r.path.startsWith('/rest/sample') || r.path.startsWith('/rest/continuation'));
 
-beforeAll(async () => { h = await startHarness(); token = await h.token(); });
+beforeAll(async () => { h = await startHarness(); token = await h.token(); installSampleWorld(h.fake); });
 afterAll(async () => { await h.close(); });
 beforeEach(() => {
   h.fake.reset();
-  installSampleWorld(h.fake);
   h.store.db.exec('DELETE FROM cache_objects; DELETE FROM history;');
 });
 
@@ -43,18 +42,19 @@ describe('list_samples', () => {
   });
 
   it('follows continuation chains only within the request ceiling, then says truncated with a correct cursor', async () => {
-    h.fake.reset();
     installSampleWorld(h.fake, { pageSize: 2, extraSamples: 10 });
-    const small = await h.callTool(token, 'list_samples', { limit: 5 });
-    expect(small.json.returned).toBe(5);
-    expect(h.fake.count('GET', /^\/rest\/continuation\//)).toBe(2);
+    try {
+      const small = await h.callTool(token, 'list_samples', { limit: 5 });
+      expect(small.json.returned).toBe(5);
+      expect(h.fake.count('GET', /^\/rest\/continuation\//)).toBe(2);
 
-    h.fake.requests.length = 0;
-    const big = await h.callTool(token, 'list_samples', { limit: 9 });
-    // 3 requests (2 + 2 + 2 items) and VMRay still has a continuation: stop, say so
-    expect(listRequests()).toHaveLength(3);
-    expect(big.json).toMatchObject({ returned: 6, truncated: true });
-    expect(big.json.next).toBe('list_samples { limit: 9, after_id: 1401 }');
+      h.fake.requests.length = 0;
+      const big = await h.callTool(token, 'list_samples', { limit: 9 });
+      // 3 requests (2 + 2 + 2 items) and VMRay still has a continuation: stop, say so
+      expect(listRequests()).toHaveLength(3);
+      expect(big.json).toMatchObject({ returned: 6, truncated: true });
+      expect(big.json.next).toBe('list_samples { limit: 9, after_id: 1401 }');
+    } finally { installSampleWorld(h.fake); }
   });
 
   it('filters by type through the path form; a VMRay refusal of the filter is unsupported, never "no samples"', async () => {
@@ -92,16 +92,17 @@ describe('list_samples', () => {
   });
 
   it('cuts a page that would exceed the reply budget to a prefix, keeping the cursor exact', async () => {
-    h.fake.reset();
     installSampleWorld(h.fake, { extraSamples: 120 });
-    const r = await h.callTool(token, 'list_samples', { limit: 100 });
-    const bytes = Buffer.byteLength(JSON.stringify(r.json));
-    expect(bytes).toBeLessThanOrEqual(h.config.mcp.replyBudgetBytes);
-    expect(r.json.budget).toBeUndefined();
-    expect(r.json.returned).toBeLessThan(100);
-    expect(r.json.truncated).toBe(true);
-    const last = r.json.items[r.json.items.length - 1].sample_id;
-    expect(r.json.next).toBe(`list_samples { limit: 100, after_id: ${last} }`);
-    expect(r.json.note).toContain('fit the reply size');
+    try {
+      const r = await h.callTool(token, 'list_samples', { limit: 100 });
+      const bytes = Buffer.byteLength(JSON.stringify(r.json));
+      expect(bytes).toBeLessThanOrEqual(h.config.mcp.replyBudgetBytes);
+      expect(r.json.budget).toBeUndefined();
+      expect(r.json.returned).toBeLessThan(100);
+      expect(r.json.truncated).toBe(true);
+      const last = r.json.items[r.json.items.length - 1].sample_id;
+      expect(r.json.next).toBe(`list_samples { limit: 100, after_id: ${last} }`);
+      expect(r.json.note).toContain('fit the reply size');
+    } finally { installSampleWorld(h.fake); }
   });
 });

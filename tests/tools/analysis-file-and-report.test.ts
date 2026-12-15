@@ -10,12 +10,12 @@ let token: string;
 
 beforeAll(async () => {
   h = await startHarness();
+  installMediaRoutes(h.fake);
   token = await h.token();
 });
 afterAll(async () => { await h.close(); });
 beforeEach(() => {
   h.fake.reset();
-  installMediaRoutes(h.fake);
   h.store.db.exec('DELETE FROM cache_objects; DELETE FROM history;');
 });
 

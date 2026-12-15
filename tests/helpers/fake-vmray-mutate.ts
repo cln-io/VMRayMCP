@@ -1,6 +1,6 @@
 /**
- * Fake-VMRay routes for the submit / tags / delete groups, plugged in through the fake's override seam
- * (fake.route). fake.reset() drops overrides, so call installMutateRoutes(fake) again after every reset.
+ * Fake-VMRay routes for the submit / tags / delete groups, plugged into FakeVmray under the name 'mutate'
+ * (fake.plug: survives fake.reset(); call installMutateRoutes(fake) once after starting a harness).
  *
  *  - analysis 9101 (sample 1101, tags ['existing']); others 404
  *  - submissions: 5201 finished + marker tag, 5202 unfinished + marker, 5203 finished without marker,
@@ -42,30 +42,32 @@ export function submitAccepted(extra: Record<string, unknown> = {}): FakeReply {
 }
 
 export function installMutateRoutes(fake: FakeVmray): void {
-  fake.route('GET', '/rest/analysis/:id', req => {
-    const id = Number(req.path.split('/').pop());
-    return id === 9101
-      ? ok({ analysis_id: 9101, analysis_sample_id: 1101, analysis_tags: ['existing'], analysis_job_status: 'finished', analysis_user_email: 'person@example.test' })
-      : REPLIES.notFoundEnvelope();
+  fake.plug('mutate', r => {
+    r.route('GET', '/rest/analysis/:id', req => {
+      const id = Number(req.path.split('/').pop());
+      return id === 9101
+        ? ok({ analysis_id: 9101, analysis_sample_id: 1101, analysis_tags: ['existing'], analysis_job_status: 'finished', analysis_user_email: 'person@example.test' })
+        : REPLIES.notFoundEnvelope();
+    });
+    const subs: Record<number, Record<string, unknown>> = {
+      5201: submissionRecord(5201, 1101, true, { submission_tags: [MARKER_TAG, 'other'] }),
+      5202: submissionRecord(5202, 1102, false, { submission_tags: [MARKER_TAG] }),
+      5203: submissionRecord(5203, 1101, true, { submission_tags: ['someone-else'] }),
+      5204: submissionRecord(5204, 1101, true),
+    };
+    r.route('GET', '/rest/submission/:id', req => {
+      const id = Number(req.path.split('/').pop());
+      if (subs[id]) return ok(subs[id]);
+      if (id === 5101) return ok(submissionRecord(5101, 1101, true));
+      return REPLIES.notFoundEnvelope();
+    });
+    r.route('POST', '/rest/:target/:id/tag/:tag', () => ({ body: { result: 'ok' } }));
+    r.route('DELETE', '/rest/:target/:id/tag/:tag', () => ({ body: { result: 'ok' } }));
+    r.route('DELETE', '/rest/submission/:id', () => ok({}));
+    r.route('GET', '/rest/sample/sha256/:hash', req => {
+      const hash = req.path.split('/').pop();
+      return hash === KNOWN_FILE_SHA256 ? ok([sampleRecord(1401, { sample_sha256hash: KNOWN_FILE_SHA256 })]) : ok([]);
+    });
+    r.route('POST', '/rest/sample/submit', () => submitAccepted());
   });
-  const subs: Record<number, Record<string, unknown>> = {
-    5201: submissionRecord(5201, 1101, true, { submission_tags: [MARKER_TAG, 'other'] }),
-    5202: submissionRecord(5202, 1102, false, { submission_tags: [MARKER_TAG] }),
-    5203: submissionRecord(5203, 1101, true, { submission_tags: ['someone-else'] }),
-    5204: submissionRecord(5204, 1101, true),
-  };
-  fake.route('GET', '/rest/submission/:id', req => {
-    const id = Number(req.path.split('/').pop());
-    if (subs[id]) return ok(subs[id]);
-    if (id === 5101) return ok(submissionRecord(5101, 1101, true));
-    return REPLIES.notFoundEnvelope();
-  });
-  fake.route('POST', '/rest/:target/:id/tag/:tag', () => ({ body: { result: 'ok' } }));
-  fake.route('DELETE', '/rest/:target/:id/tag/:tag', () => ({ body: { result: 'ok' } }));
-  fake.route('DELETE', '/rest/submission/:id', () => ok({}));
-  fake.route('GET', '/rest/sample/sha256/:hash', req => {
-    const hash = req.path.split('/').pop();
-    return hash === KNOWN_FILE_SHA256 ? ok([sampleRecord(1401, { sample_sha256hash: KNOWN_FILE_SHA256 })]) : ok([]);
-  });
-  fake.route('POST', '/rest/sample/submit', () => submitAccepted());
 }

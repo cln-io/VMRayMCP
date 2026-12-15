@@ -1,8 +1,7 @@
 /**
  * Media fixtures for the fake VMRay: a small ZIP WRITER (stored / deflate, with knobs to lie about sizes, counts,
  * flags and methods), synthetic PNG / JPEG / PDF bytes, and installMediaRoutes(fake) which plugs the media routes
- * into FakeVmray through its existing override seam (fake.route), so fake-vmray.ts itself is unchanged.
- * Call installMediaRoutes again after fake.reset() (reset drops overrides).
+ * into FakeVmray under the name 'media' (fake.plug: survives fake.reset(); call it once after starting a harness).
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { crc32, deflateRawSync } from 'node:zlib';
@@ -123,22 +122,24 @@ export const PDF = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(4000, 
 
 /** Default media routes: screenshots of analysis 9101, archive files of 9101, the PDF report of sample 1101. */
 export function installMediaRoutes(fake: FakeVmray): void {
-  fake.route('GET', '/rest/analysis/:id/archive', req => {
-    const id = Number(req.path.split('/')[3]);
-    if (id === ANALYSIS_WITH_SCREENSHOTS && req.query.get('filenames') === 'screenshots/*') return zipReply(screenshotZip());
-    return vmrayError(404, 'No such element');
-  });
-  fake.route('GET', '/rest/analysis/:id/archive/:dir/:file', req => {
-    const [, , , id, , dir, file] = req.path.split('/');
-    if (Number(id) !== ANALYSIS_WITH_SCREENSHOTS) return REPLIES.notFoundEnvelope();
-    const p = `${dir}/${file}`;
-    if (p === 'logs/summary_v2.json') return { headers: { 'Content-Type': 'application/octet-stream' }, body: JSON.stringify(SUMMARY_V2) };
-    if (p === 'additional/vti_result.json') return { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify([{ rule: 'a' }, { rule: 'b' }, { rule: 'c' }]) };
-    if (p === 'logs/stix-report.xml') return { headers: { 'Content-Type': 'application/xml' }, body: stixXml(30_000) };
-    return REPLIES.notFoundEnvelope();
-  });
-  fake.route('GET', '/rest/sample/:id/report', req => {
-    const id = Number(req.path.split('/')[3]);
-    return id === REPORT_SAMPLE ? { headers: { 'Content-Type': 'application/pdf' }, body: PDF } : vmrayError(404, 'No such element');
+  fake.plug('media', r => {
+    r.route('GET', '/rest/analysis/:id/archive', req => {
+      const id = Number(req.path.split('/')[3]);
+      if (id === ANALYSIS_WITH_SCREENSHOTS && req.query.get('filenames') === 'screenshots/*') return zipReply(screenshotZip());
+      return vmrayError(404, 'No such element');
+    });
+    r.route('GET', '/rest/analysis/:id/archive/:dir/:file', req => {
+      const [, , , id, , dir, file] = req.path.split('/');
+      if (Number(id) !== ANALYSIS_WITH_SCREENSHOTS) return REPLIES.notFoundEnvelope();
+      const p = `${dir}/${file}`;
+      if (p === 'logs/summary_v2.json') return { headers: { 'Content-Type': 'application/octet-stream' }, body: JSON.stringify(SUMMARY_V2) };
+      if (p === 'additional/vti_result.json') return { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify([{ rule: 'a' }, { rule: 'b' }, { rule: 'c' }]) };
+      if (p === 'logs/stix-report.xml') return { headers: { 'Content-Type': 'application/xml' }, body: stixXml(30_000) };
+      return REPLIES.notFoundEnvelope();
+    });
+    r.route('GET', '/rest/sample/:id/report', req => {
+      const id = Number(req.path.split('/')[3]);
+      return id === REPORT_SAMPLE ? { headers: { 'Content-Type': 'application/pdf' }, body: PDF } : vmrayError(404, 'No such element');
+    });
   });
 }

@@ -1,6 +1,6 @@
 /**
- * Fake VMRay routes of the `analyses` group, plugged into FakeVmray through its public override seam
- * (`fake.route`). FakeVmray.reset() clears overrides, so call installAnalysesRoutes(fake) after every reset.
+ * Fake VMRay routes of the `analyses` group, plugged into FakeVmray under the name 'analyses' (fake.plug: survives
+ * fake.reset(); call installAnalysesRoutes(fake) once after starting a harness).
  * Values are synthetic; shapes follow research/vmray-api-knowledge.md and research/vmray-manage-endpoints.md.
  *
  * Objects:
@@ -90,72 +90,69 @@ const LIST_IDS = Array.from({ length: 45 }, (_, i) => 6001 + i);
 const lastSeg = (req: FakeRequest): number => Number(req.path.split('/').pop());
 
 export function installAnalysesRoutes(fake: FakeVmray): void {
-  // FakeVmray's defaults for /rest/sample/{id}/iocs|vtis|mitre_attack are registered AFTER /rest/sample/:type/:hash,
-  // which also matches them (hash = "iocs"): re-declare them as overrides so they are reachable. Same shapes.
-  fake.route('GET', '/rest/sample/:id/iocs', () => ok({ domains: [{ id: 1, ioc: 'c2.example.test', verdict: 'malicious', severity: 'malicious', type: 'domain', analysis_ids: [9101] }] }));
-  fake.route('GET', '/rest/sample/:id/vtis', () => ok([{ id: 1, category: 'Network Connection', operation: 'Connects to remote host', score: 4, classifications: ['Downloader'], analysis_ids: [9101] }]));
-  fake.route('GET', '/rest/sample/:id/mitre_attack', () => ok([{ technique_id: 'T1566.001', technique_name: 'Spearphishing Attachment', tactic_id: 'TA0001', tactic_name: 'Initial Access', analysis_ids: [9101] }]));
-  fake.route('GET', '/rest/analysis/:id', req => {
-    const a = ANALYSES[lastSeg(req)];
-    return a ? ok(a) : REPLIES.notFoundEnvelope();
-  });
-  fake.route('GET', '/rest/analysis/sample/:id', req => {
-    const sid = lastSeg(req);
-    if (sid === 999) return REPLIES.notFoundEnvelope();
-    if (sid === 1102) return ok([analysisRecord(9102, 1102, 'inwork')]);
-    return pagedIds(req, [9101, 9103, 9104, 9105], id => ANALYSES[id]);
-  });
-  fake.route('GET', '/rest/analysis/submission/:id', req => pagedIds(req, lastSeg(req) === 5101 ? [9101, 9104] : [], id => ANALYSES[id]));
-  fake.route('GET', '/rest/analysis/:id/vtis', req => {
-    const id = Number(req.path.split('/')[3]);
-    if (!ANALYSES[id]) return REPLIES.notFoundEnvelope();
-    return ok([{ id: 1, category: 'Persistence', operation: 'Installs a run key', score: 3, analysis_ids: [id] }, { id: 2, category: 'Injection', operation: 'Writes into another process', score: 5, analysis_ids: [id] }]);
-  });
-  fake.route('GET', '/rest/analysis/:id/archive/logs/summary_v2.json', req => {
-    const id = Number(req.path.split('/')[3]);
-    if (id === 9101 || id === 9102 || id === 9103) return rawJson(summaryV2());
-    return REPLIES.notFoundEnvelope();
-  });
-  fake.route('GET', '/rest/analysis/:id/archive/logs/summary.json', req => (Number(req.path.split('/')[3]) === 9104 ? rawJson(summaryV1()) : REPLIES.notFoundEnvelope()));
-  fake.route('GET', '/rest/sample/:id/threat_indicators', () => ok({ threat_indicators: [{ id: 9, category: 'Old Category', operation: 'Old operation', score: 2 }] }));
+  fake.plug('analyses', r => {
+    r.route('GET', '/rest/analysis/:id', req => {
+      const a = ANALYSES[lastSeg(req)];
+      return a ? ok(a) : REPLIES.notFoundEnvelope();
+    });
+    r.route('GET', '/rest/analysis/sample/:id', req => {
+      const sid = lastSeg(req);
+      if (sid === 999) return REPLIES.notFoundEnvelope();
+      if (sid === 1102) return ok([analysisRecord(9102, 1102, 'inwork')]);
+      return pagedIds(req, [9101, 9103, 9104, 9105], id => ANALYSES[id]);
+    });
+    r.route('GET', '/rest/analysis/submission/:id', req => pagedIds(req, lastSeg(req) === 5101 ? [9101, 9104] : [], id => ANALYSES[id]));
+    r.route('GET', '/rest/analysis/:id/vtis', req => {
+      const id = Number(req.path.split('/')[3]);
+      if (!ANALYSES[id]) return REPLIES.notFoundEnvelope();
+      return ok([{ id: 1, category: 'Persistence', operation: 'Installs a run key', score: 3, analysis_ids: [id] }, { id: 2, category: 'Injection', operation: 'Writes into another process', score: 5, analysis_ids: [id] }]);
+    });
+    r.route('GET', '/rest/analysis/:id/archive/logs/summary_v2.json', req => {
+      const id = Number(req.path.split('/')[3]);
+      if (id === 9101 || id === 9102 || id === 9103) return rawJson(summaryV2());
+      return REPLIES.notFoundEnvelope();
+    });
+    r.route('GET', '/rest/analysis/:id/archive/logs/summary.json', req => (Number(req.path.split('/')[3]) === 9104 ? rawJson(summaryV1()) : REPLIES.notFoundEnvelope()));
+    r.route('GET', '/rest/sample/:id/threat_indicators', () => ok({ threat_indicators: [{ id: 9, category: 'Old Category', operation: 'Old operation', score: 2 }] }));
 
-  fake.route('GET', '/rest/submission/:id', req => {
-    const id = lastSeg(req);
-    if (id === 5101) return ok(submissionRecord(5101, 1101, true, { submission_tags: ['triage'] }));
-    if (id === 5102) return ok(submissionRecord(5102, 1102, false));
-    if (id === 5103) return ok(submissionRecord(5103, 1102, false, { submission_has_errors: true }));
-    return REPLIES.notFoundEnvelope();
+    r.route('GET', '/rest/submission/:id', req => {
+      const id = lastSeg(req);
+      if (id === 5101) return ok(submissionRecord(5101, 1101, true, { submission_tags: ['triage'] }));
+      if (id === 5102) return ok(submissionRecord(5102, 1102, false));
+      if (id === 5103) return ok(submissionRecord(5103, 1102, false, { submission_has_errors: true }));
+      return REPLIES.notFoundEnvelope();
+    });
+    r.route('GET', '/rest/submission', req => {
+      const sample = req.query.get('submission_sample_id');
+      if (sample === '1102') return ok([submissionRecord(5102, 1102, false)]);
+      if (sample !== null) return pagedIds(req, [5101], id => submissionRecord(id, Number(sample), true));
+      return pagedIds(req, LIST_IDS, id => submissionRecord(id, 1101, id !== 6002, { submission_user_email: 'person@example.test' }));
+    });
+    r.route('GET', '/rest/submission/search', req => (req.query.get('query') === 'url == "https://known.example.test/landing"'
+      ? ok([submissionRecord(5101, 1201, true)])
+      : ok([])));
+    r.route('GET', '/rest/submission/finish_time/:range', req => pagedIds(req, LIST_IDS.slice(0, 5), id => submissionRecord(id, 1101, true)));
+
+    r.route('GET', '/rest/job/:id', req => (lastSeg(req) === 7001
+      ? ok({ job_id: 7001, job_status: 'inwork', job_sample_id: 1102, job_submission_id: 5102, job_analyzer_name: 'vmray', job_vm_name: 'win10-x64', job_created: '2026-01-01T00:00:00', job_user_email: 'person@example.test' })
+      : REPLIES.notFoundEnvelope()));
+    const jobsOf = (match: number) => (req: FakeRequest): FakeReply => (lastSeg(req) === match
+      ? ok([{ job_id: 7001, job_status: 'inwork', job_sample_id: 1102, job_submission_id: 5102 }])
+      : ok([]));
+    r.route('GET', '/rest/job/sample/:id', jobsOf(1102));
+    r.route('GET', '/rest/job/submission/:id', jobsOf(5102));
+
+    r.route('GET', '/rest/reputation_lookup/submission/:id', req => (lastSeg(req) === 5101
+      ? ok([{ reputation_lookup_id: 1, reputation_lookup_verdict: 'malicious', reputation_lookup_severity: 'malicious', reputation_lookup_source: 'feed-a', reputation_lookup_user_email: 'person@example.test' }])
+      : REPLIES.notFoundEnvelope()));
+    r.route('GET', '/rest/reputation_lookup/sample/:id', () => ({ status: 404, headers: { 'Content-Type': 'text/html' }, body: '<h1>404</h1>' }));
+
+    // A sample with many VTIs / IOCs / techniques for paging and budget tests
+    r.route('GET', `/rest/sample/${BIG_SAMPLE}/vtis`, () => ok(Array.from({ length: 150 }, (_, i) => ({ id: i + 1, category: `Category ${i}`, operation: `Operation ${i} ${'x'.repeat(250)}`, score: (i % 5) + 1, analysis_ids: [9101] }))));
+    r.route('GET', `/rest/sample/${BIG_SAMPLE}/iocs`, () => ok({
+      domains: Array.from({ length: 60 }, (_, i) => ({ id: i, ioc: `d${i}.example.test`, verdict: i < 5 ? 'malicious' : i < 10 ? 'suspicious' : i < 15 ? 'n/a' : 'clean', type: 'domain' })),
+      urls: [{ id: 1, ioc: 'http://d0.example.test/x', verdict: 'malicious', type: 'url' }],
+    }));
+    r.route('GET', `/rest/sample/${BIG_SAMPLE}/mitre_attack`, () => ok(Array.from({ length: 70 }, (_, i) => ({ technique_id: `T${1000 + i}`, technique_name: `Technique ${i}`, tactic_id: `TA000${i % 3}`, tactic_name: ['Execution', 'Persistence', 'Discovery'][i % 3] }))));
   });
-  fake.route('GET', '/rest/submission', req => {
-    const sample = req.query.get('submission_sample_id');
-    if (sample === '1102') return ok([submissionRecord(5102, 1102, false)]);
-    if (sample !== null) return pagedIds(req, [5101], id => submissionRecord(id, Number(sample), true));
-    return pagedIds(req, LIST_IDS, id => submissionRecord(id, 1101, id !== 6002, { submission_user_email: 'person@example.test' }));
-  });
-  fake.route('GET', '/rest/submission/search', req => (req.query.get('query') === 'url == "https://known.example.test/landing"'
-    ? ok([submissionRecord(5101, 1201, true)])
-    : ok([])));
-  fake.route('GET', '/rest/submission/finish_time/:range', req => pagedIds(req, LIST_IDS.slice(0, 5), id => submissionRecord(id, 1101, true)));
-
-  fake.route('GET', '/rest/job/:id', req => (lastSeg(req) === 7001
-    ? ok({ job_id: 7001, job_status: 'inwork', job_sample_id: 1102, job_submission_id: 5102, job_analyzer_name: 'vmray', job_vm_name: 'win10-x64', job_created: '2026-01-01T00:00:00', job_user_email: 'person@example.test' })
-    : REPLIES.notFoundEnvelope()));
-  const jobsOf = (match: number) => (req: FakeRequest): FakeReply => (lastSeg(req) === match
-    ? ok([{ job_id: 7001, job_status: 'inwork', job_sample_id: 1102, job_submission_id: 5102 }])
-    : ok([]));
-  fake.route('GET', '/rest/job/sample/:id', jobsOf(1102));
-  fake.route('GET', '/rest/job/submission/:id', jobsOf(5102));
-
-  fake.route('GET', '/rest/reputation_lookup/submission/:id', req => (lastSeg(req) === 5101
-    ? ok([{ reputation_lookup_id: 1, reputation_lookup_verdict: 'malicious', reputation_lookup_severity: 'malicious', reputation_lookup_source: 'feed-a', reputation_lookup_user_email: 'person@example.test' }])
-    : REPLIES.notFoundEnvelope()));
-  fake.route('GET', '/rest/reputation_lookup/sample/:id', () => ({ status: 404, headers: { 'Content-Type': 'text/html' }, body: '<h1>404</h1>' }));
-
-  // A sample with many VTIs / IOCs / techniques for paging and budget tests
-  fake.route('GET', `/rest/sample/${BIG_SAMPLE}/vtis`, () => ok(Array.from({ length: 150 }, (_, i) => ({ id: i + 1, category: `Category ${i}`, operation: `Operation ${i} ${'x'.repeat(250)}`, score: (i % 5) + 1, analysis_ids: [9101] }))));
-  fake.route('GET', `/rest/sample/${BIG_SAMPLE}/iocs`, () => ok({
-    domains: Array.from({ length: 60 }, (_, i) => ({ id: i, ioc: `d${i}.example.test`, verdict: i < 5 ? 'malicious' : i < 10 ? 'suspicious' : i < 15 ? 'n/a' : 'clean', type: 'domain' })),
-    urls: [{ id: 1, ioc: 'http://d0.example.test/x', verdict: 'malicious', type: 'url' }],
-  }));
-  fake.route('GET', `/rest/sample/${BIG_SAMPLE}/mitre_attack`, () => ok(Array.from({ length: 70 }, (_, i) => ({ technique_id: `T${1000 + i}`, technique_name: `Technique ${i}`, tactic_id: `TA000${i % 3}`, tactic_name: ['Execution', 'Persistence', 'Discovery'][i % 3] }))));
 }

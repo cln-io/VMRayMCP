@@ -196,8 +196,13 @@ return the ids acted on (they are copied into the audit row: `AUDIT_ID_KEYS`).
 ## 9. Tests
 
 In process, no network: `startHarness(env, { tools })` starts the app on 127.0.0.1 with a local JWKS, an
-in-memory DB and `FakeVmray`. Override a route with `h.fake.route(method, path, handler)`; bad cases are in
-`REPLIES` (HTML with 200, proxy JSON, quota refusals in each form, 429, oversized, stalled body). Assert on
+in-memory DB and `FakeVmray`. Override a route in one test with `h.fake.route(method, path, handler)` (cleared by
+`h.fake.reset()`). A group's route file `tests/helpers/fake-vmray-<group>.ts` exports `install<X>(fake)`, which calls
+`fake.plug('<group>', r => r.route(...))`: a plug survives `reset()`, so a test file installs it ONCE after starting
+its harness (a variant world is plugged under the same name and the default plugged back in a `finally`). The most
+specific path answers first (a literal segment beats a `:param`), then override > plug > default, then the most
+recent. Bad cases are in `REPLIES` (HTML with 200, proxy JSON, quota refusals in each form, 429, oversized, stalled
+body). Assert on
 `h.fake.requests` / `h.fake.count()`. Each tool test covers: the happy path, not found, an outage reply
 (`REPLIES.html200`), argument refusal before any upstream call, and (cached tools) cache vs `fresh`.
 

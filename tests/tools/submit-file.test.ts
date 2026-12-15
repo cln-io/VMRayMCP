@@ -12,12 +12,12 @@ let h: Harness;
 let token: string;
 beforeAll(async () => {
   h = await startHarness({ VMRAY_MCP_ENABLE_SUBMIT: 'true', VMRAY_MCP_DEFAULT_TAGS: MARKER_TAG, VMRAY_MCP_MAX_SUBMIT_FILE_BYTES: '1000' });
+  installMutateRoutes(h.fake);
   token = await h.token();
 });
 afterAll(async () => { await h.close(); });
 beforeEach(() => {
   h.fake.reset();
-  installMutateRoutes(h.fake);
   h.store.db.exec('DELETE FROM audit; DELETE FROM history;');
   h.deps.submitHold = new (h.deps.submitHold.constructor as any)({ baseMs: 900_000, maxMs: 21_600_000, rateLimitMs: 60_000 });
   clearLogs();
@@ -146,7 +146,7 @@ describe('submit_file', () => {
     expect((await file({ filename })).json.error).toBe('upstream_rejected');
     h.fake.route('POST', SUBMIT, () => ok({ samples: [], submissions: [], errors: [{ error_msg: `Cannot store ${filename}` }] }));
     expect((await file({ filename })).json.error).toBe('upstream_rejected');
-    installMutateRoutes(h.fake);
+    h.fake.reset();
     expect((await file()).json.submitted).toBe(true);
   });
 
@@ -164,7 +164,7 @@ describe('submit_file', () => {
   it('an in-body rejection without quota wording is upstream_rejected and arms no hold', async () => {
     h.fake.route('POST', SUBMIT, () => REPLIES.inBodyRejected());
     expect((await file()).json.error).toBe('upstream_rejected');
-    installMutateRoutes(h.fake);
+    h.fake.reset();
     expect((await file()).json.submitted).toBe(true);
   });
 

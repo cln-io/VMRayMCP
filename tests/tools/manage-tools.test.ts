@@ -9,12 +9,12 @@ let h: Harness;
 let token: string;
 beforeAll(async () => {
   h = await startHarness({ VMRAY_MCP_ENABLE_SUBMIT: 'true', VMRAY_MCP_ENABLE_TAGS: 'true', VMRAY_MCP_ENABLE_DELETE: 'true', VMRAY_MCP_DEFAULT_TAGS: MARKER_TAG });
+  installMutateRoutes(h.fake);
   token = await h.token();
 });
 afterAll(async () => { await h.close(); });
 beforeEach(() => {
   h.fake.reset();
-  installMutateRoutes(h.fake);
   h.store.db.exec('DELETE FROM audit; DELETE FROM history; DELETE FROM cache_objects;');
   h.deps.submitHold = new (h.deps.submitHold.constructor as any)({ baseMs: 900_000, maxMs: 21_600_000, rateLimitMs: 60_000 });
   clearLogs();

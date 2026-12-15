@@ -9,11 +9,10 @@ let token: string;
 const UNKNOWN_URL = 'https://never-seen.example.test/path';
 const cacheRows = (): number => (h.store.db.prepare('SELECT COUNT(*) AS n FROM cache_objects').get() as { n: number }).n;
 
-beforeAll(async () => { h = await startHarness(); token = await h.token(); });
+beforeAll(async () => { h = await startHarness(); token = await h.token(); installSampleWorld(h.fake); });
 afterAll(async () => { await h.close(); });
 beforeEach(() => {
   h.fake.reset();
-  installSampleWorld(h.fake);
   h.store.db.exec('DELETE FROM cache_objects; DELETE FROM history;');
   clearLogs();
 });

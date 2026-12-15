@@ -1,7 +1,7 @@
 /**
- * Extra fake-VMRay routes for the samples and quota groups, plugged in through the fake's own override seam
- * (fake.route()); fake-vmray.ts itself is unchanged. Call installSampleWorld(h.fake) after every h.fake.reset()
- * (reset drops overrides).
+ * Extra fake-VMRay routes for the samples and quota groups, plugged into FakeVmray under the name 'samples'
+ * (fake.plug: survives fake.reset()). Call installSampleWorld(h.fake) once after starting a harness; a test that
+ * needs a variant world plugs it and plugs the default back in a `finally`.
  *
  * The world (values synthetic, shapes from research/vmray-api-knowledge.md + vmray-manage-endpoints.md):
  *   1101 Email (EML) malicious ── Attachment ──▶ 1302 ZIP malicious ── Archive member ──▶ 1401 exe malicious
@@ -66,7 +66,7 @@ export function buildWorld(o: WorldOptions = {}): Map<number, Record<string, unk
   return w;
 }
 
-/** Installs the routes; returns the world so a test can change a record. */
+/** Plugs the routes under 'samples' (replacing an earlier sample world); returns the world so a test can change a record. */
 export function installSampleWorld(fake: FakeVmray, o: WorldOptions = {}): Map<number, Record<string, unknown>> {
   const world = buildWorld(o);
   const chains = new Map<string, unknown[]>();
@@ -87,43 +87,44 @@ export function installSampleWorld(fake: FakeVmray, o: WorldOptions = {}): Map<n
     return page(rows, limit);
   };
 
-  // Registered first = lowest priority among the overrides (fake.route: the most recent override wins)
-  fake.route('GET', '/rest/sample/:type/:hash', req => {
-    const [, , , type, hash] = req.path.split('/');
-    if ((type === 'md5' && hash === MD5_1101) || (type === 'sha1' && hash === SHA1_1101) || (type === 'sha256' && hash === SAMPLE_SHA256)) return ok([world.get(1101)]);
-    return ok([]);
+  fake.plug('samples', r => {
+    r.route('GET', '/rest/sample/:type/:hash', req => {
+      const [, , , type, hash] = req.path.split('/');
+      if ((type === 'md5' && hash === MD5_1101) || (type === 'sha1' && hash === SHA1_1101) || (type === 'sha256' && hash === SAMPLE_SHA256)) return ok([world.get(1101)]);
+      return ok([]);
+    });
+    r.route('GET', '/rest/sample', req => {
+      if (req.query.has('sample_url')) return req.query.get('sample_url') === KNOWN_URL ? ok([world.get(1201)]) : ok([]);
+      return list(() => true, req.query);
+    });
+    r.route('GET', '/rest/sample/type/:type', req => {
+      const t = decodeURIComponent(req.path.split('/').pop() ?? '');
+      return list(r => r.sample_type === t, req.query);
+    });
+    r.route('GET', '/rest/continuation/:id', req => {
+      const token = req.path.split('/').pop() ?? '';
+      const rest = chains.get(token);
+      if (!rest) return vmrayError(404, 'No such continuation');
+      chains.delete(token);
+      return page(rest, rest.length);
+    });
+    r.route('GET', '/rest/sample/:id', req => {
+      const r = world.get(Number(req.path.split('/').pop()));
+      return r ? ok(r) : vmrayError(404, 'No such element');
+    });
+    r.route('GET', '/rest/sample/:id/threat_names', req => {
+      const r = world.get(Number(req.path.split('/')[3]));
+      if (!r) return vmrayError(404, 'No such element');
+      const kids = (r.sample_child_sample_ids as number[]).flatMap(k => (world.get(k)?.sample_threat_names as string[] | undefined) ?? []);
+      return ok({ sample_threat_names: r.sample_threat_names, children_threat_names: [...new Set(kids)] });
+    });
+    r.route('GET', '/rest/sample/:id/classifications', req => {
+      const r = world.get(Number(req.path.split('/')[3]));
+      if (!r) return vmrayError(404, 'No such element');
+      const kids = (r.sample_child_sample_ids as number[]).flatMap(k => (world.get(k)?.sample_classifications as string[] | undefined) ?? []);
+      return ok({ sample_classifications: r.sample_classifications, children_classifications: [...new Set(kids)] });
+    });
+    r.route('GET', '/rest/billing_info', () => ok({ verdict_quota: 5000, verdict_remaining: 4000, report_quota: 500, report_remaining: 120, end_date: '2027-01-31T00:00:00' }));
   });
-  fake.route('GET', '/rest/sample', req => {
-    if (req.query.has('sample_url')) return req.query.get('sample_url') === KNOWN_URL ? ok([world.get(1201)]) : ok([]);
-    return list(() => true, req.query);
-  });
-  fake.route('GET', '/rest/sample/type/:type', req => {
-    const t = decodeURIComponent(req.path.split('/').pop() ?? '');
-    return list(r => r.sample_type === t, req.query);
-  });
-  fake.route('GET', '/rest/continuation/:id', req => {
-    const token = req.path.split('/').pop() ?? '';
-    const rest = chains.get(token);
-    if (!rest) return vmrayError(404, 'No such continuation');
-    chains.delete(token);
-    return page(rest, rest.length);
-  });
-  fake.route('GET', '/rest/sample/:id', req => {
-    const r = world.get(Number(req.path.split('/').pop()));
-    return r ? ok(r) : vmrayError(404, 'No such element');
-  });
-  fake.route('GET', '/rest/sample/:id/threat_names', req => {
-    const r = world.get(Number(req.path.split('/')[3]));
-    if (!r) return vmrayError(404, 'No such element');
-    const kids = (r.sample_child_sample_ids as number[]).flatMap(k => (world.get(k)?.sample_threat_names as string[] | undefined) ?? []);
-    return ok({ sample_threat_names: r.sample_threat_names, children_threat_names: [...new Set(kids)] });
-  });
-  fake.route('GET', '/rest/sample/:id/classifications', req => {
-    const r = world.get(Number(req.path.split('/')[3]));
-    if (!r) return vmrayError(404, 'No such element');
-    const kids = (r.sample_child_sample_ids as number[]).flatMap(k => (world.get(k)?.sample_classifications as string[] | undefined) ?? []);
-    return ok({ sample_classifications: r.sample_classifications, children_classifications: [...new Set(kids)] });
-  });
-  fake.route('GET', '/rest/billing_info', () => ok({ verdict_quota: 5000, verdict_remaining: 4000, report_quota: 500, report_remaining: 120, end_date: '2027-01-31T00:00:00' }));
   return world;
 }

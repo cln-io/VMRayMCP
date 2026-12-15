@@ -1,6 +1,6 @@
 /**
  * Shared setup of the analyses-group tool tests: a normal harness and a small-budget one (MCP_REPLY_BUDGET_BYTES =
- * 4000, the minimum; VMRAY_MCP_MAX_REPORT_BYTES = 1 MiB), both with the analyses fake routes installed after every reset.
+ * 4000, the minimum; VMRAY_MCP_MAX_REPORT_BYTES = 1 MiB), both with the analyses fake routes plugged once (fake.plug survives the reset before every test).
  *   const k = useAnalysesHarness();   // at module level of a test file
  *   await k.call('get_analysis', { analysis_id: 9101 });
  */
@@ -28,6 +28,8 @@ export function useAnalysesHarness(): AnalysesKit {
   beforeAll(async () => {
     k.h = await startHarness();
     k.small = await startHarness({ MCP_REPLY_BUDGET_BYTES: String(SMALL_BUDGET), VMRAY_MCP_MAX_REPORT_BYTES: String(SMALL_REPORT_CAP) });
+    installAnalysesRoutes(k.h.fake);
+    installAnalysesRoutes(k.small.fake);
     token = await k.h.token();
     smallToken = await k.small.token();
     k.call = (name, args = {}) => k.h.callTool(token, name, args);
@@ -38,7 +40,6 @@ export function useAnalysesHarness(): AnalysesKit {
   beforeEach(() => {
     for (const x of [k.h, k.small]) {
       x.fake.reset();
-      installAnalysesRoutes(x.fake);
       x.store.db.exec('DELETE FROM cache_objects; DELETE FROM history;');
     }
     clearLogs();

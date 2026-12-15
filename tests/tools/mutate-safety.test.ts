@@ -78,11 +78,10 @@ describe('gates', () => {
 describe.each(CASES)('$name', c => {
   let h: Harness;
   let token: string;
-  beforeAll(async () => { h = await startHarness(ALL_ON); token = await h.token(); });
+  beforeAll(async () => { h = await startHarness(ALL_ON); token = await h.token(); installMutateRoutes(h.fake); });
   afterAll(async () => { await h.close(); });
   beforeEach(() => {
     h.fake.reset();
-    installMutateRoutes(h.fake);
     h.store.db.exec('DELETE FROM audit; DELETE FROM history;');
     h.deps.submitHold = new (h.deps.submitHold.constructor as any)({ baseMs: 900_000, maxMs: 21_600_000, rateLimitMs: 60_000 });
     clearLogs();

@@ -1,8 +1,22 @@
 /**
  * A fake VMRay REST API on 127.0.0.1, serving replies in the recorded shapes of research/vmray-api-knowledge.md
- * (values synthetic). Tests override any route with fake.route(method, path, handler); REPLIES has the bad cases:
- * an HTML page with 200, proxy JSON without the envelope, quota refusals in each form, 429, oversized and stalled
- * bodies. Every request is recorded (method, path, query, headers, parsed multipart form).
+ * (values synthetic). REPLIES has the bad cases: an HTML page with 200, proxy JSON without the envelope, quota
+ * refusals in each form, 429, oversized and stalled bodies. Every request is recorded (method, path, query, headers,
+ * parsed multipart form).
+ *
+ * Three layers of routes, searched in this order:
+ *   1. test overrides   fake.route(method, path, handler)       cleared by fake.reset()
+ *   2. plugs            fake.plug('<group>', r => r.route(...))  a group's route file; SURVIVES fake.reset();
+ *                                                                plugging the same name again replaces it
+ *   3. defaults         the constructor below
+ * Within the matching routes the MOST SPECIFIC path wins first (compared segment by segment from the left: a literal
+ * segment beats a `:param`), then the higher layer, then the most recent registration. So `/rest/sample/:id/iocs`
+ * is reached even though `/rest/sample/:type/:hash` also matches `/rest/sample/1101/iocs`, whatever the order.
+ *
+ * The one pattern for a group's route file (tests/helpers/fake-vmray-<group>.ts):
+ *   export function installXRoutes(fake: FakeVmray): void { fake.plug('x', r => { r.route('GET', ...); }); }
+ * A test file calls it ONCE after starting its harness; a test that needs a variant plugs the variant under the
+ * same name and plugs the default back in a `finally`.
  */
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -89,21 +103,36 @@ export function submissionRecord(id: number, sampleId: number, finished: boolean
   };
 }
 
-interface Route { method: string; re: RegExp; handler: Handler }
+interface Route { method: string; re: RegExp; handler: Handler; specificity: string; layer: number; seq: number }
+
+/** Where a group's route file registers its routes. */
+export interface RouteSink { route(method: string, path: string, handler: Handler): void }
 
 function pattern(path: string): RegExp {
   return new RegExp(`^${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:(\w+)/g, '([^/]+)')}$`);
 }
 
+/** One digit per segment, '1' literal / '0' param. Every route matching one path has as many segments, so a plain
+ * string comparison ranks them: the greater string is more specific (a literal earlier in the path wins). */
+function specificity(path: string): string {
+  return path.split('/').filter(Boolean).map(seg => (seg.startsWith(':') ? '0' : '1')).join('');
+}
+
+const LAYER_OVERRIDE = 0;
+const LAYER_PLUG = 1;
+const LAYER_DEFAULT = 2;
+
 export class FakeVmray {
   readonly requests: FakeRequest[] = [];
   private overrides: Route[] = [];
+  private readonly plugs = new Map<string, Route[]>();
   private readonly defaults: Route[] = [];
+  private seq = 0;
   private server: http.Server | null = null;
   url = '';
 
   constructor() {
-    const d = (method: string, path: string, handler: Handler): void => { this.defaults.push({ method, re: pattern(path), handler }); };
+    const d = (method: string, path: string, handler: Handler): void => { this.defaults.push(this.make(method, path, handler, LAYER_DEFAULT)); };
     d('GET', '/rest/system_info', () => ok({ version: '2026.1.0', version_major: 2026, api_items_per_request: 100 }));
     d('GET', '/rest/quota_info', () => ok({ quota: 1000, remaining: 250, interval: 'monthly', next_reset: '2026-08-01 00:00 (UTC)', next_reset_date: '2026-08-01T00:00:00' }));
     d('GET', '/rest/api_key/quota', () => ok({ quota_limit: 100, used_quota: 37 }));
@@ -146,14 +175,38 @@ export class FakeVmray {
     }));
   }
 
-  /** Override a route (most recent override wins); path params as `:name`. */
+  /** A test override (cleared by reset()); path params as `:name`. See the header for how routes are ranked. */
   route(method: string, path: string, handler: Handler): void {
-    this.overrides.unshift({ method, re: pattern(path), handler });
+    this.overrides.push(this.make(method, path, handler, LAYER_OVERRIDE));
   }
 
+  /** A named route set (a group's route file) that survives reset(); plugging the same name again replaces it. */
+  plug(name: string, install: (r: RouteSink) => void): void {
+    const routes: Route[] = [];
+    install({ route: (method, path, handler) => { routes.push(this.make(method, path, handler, LAYER_PLUG)); } });
+    this.plugs.set(name, routes);
+  }
+
+  unplug(name: string): void {
+    this.plugs.delete(name);
+  }
+
+  /** Drops the test overrides and the recorded requests; plugs and defaults stay. */
   reset(): void {
     this.overrides = [];
     this.requests.length = 0;
+  }
+
+  private make(method: string, path: string, handler: Handler, layer: number): Route {
+    return { method, re: pattern(path), handler, specificity: specificity(path), layer, seq: ++this.seq };
+  }
+
+  /** The route that answers: most specific path, then the higher layer, then the most recent registration. */
+  private pick(method: string, path: string): Route | undefined {
+    const all = [...this.overrides, ...[...this.plugs.values()].flat(), ...this.defaults];
+    return all.filter(r => r.method === method && r.re.test(path)).sort((a, b) => (
+      a.specificity !== b.specificity ? (a.specificity < b.specificity ? 1 : -1) : a.layer !== b.layer ? a.layer - b.layer : b.seq - a.seq
+    ))[0];
   }
 
   /** Requests with this method whose path matches (string = exact path, RegExp = test). */
@@ -194,7 +247,7 @@ export class FakeVmray {
     if (req.headers.authorization !== `api_key ${API_KEY}`) {
       reply = REPLIES.unauthorized();
     } else {
-      const route = [...this.overrides, ...this.defaults].find(r => r.method === fr.method && r.re.test(fr.path));
+      const route = this.pick(fr.method, fr.path);
       reply = route ? await route.handler(fr) : { status: 404, headers: { 'Content-Type': 'text/plain' }, body: 'no route' };
     }
     if (reply.delayMs) await new Promise(r => setTimeout(r, reply.delayMs).unref());

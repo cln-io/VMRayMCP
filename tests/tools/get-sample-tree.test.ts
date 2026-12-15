@@ -10,11 +10,10 @@ const ids = (r: { json: { nodes: Node[] } }): number[] => r.json.nodes.map(n => 
 const node = (r: { json: { nodes: Node[] } }, id: number): Node => r.json.nodes.find(n => n.sample_id === id)!;
 const sampleReads = (): number => h.fake.count('GET', /^\/rest\/sample\/\d+$/);
 
-beforeAll(async () => { h = await startHarness(); token = await h.token(); });
+beforeAll(async () => { h = await startHarness(); token = await h.token(); installSampleWorld(h.fake); });
 afterAll(async () => { await h.close(); });
 beforeEach(() => {
   h.fake.reset();
-  installSampleWorld(h.fake);
   h.store.db.exec('DELETE FROM cache_objects; DELETE FROM history;');
 });
 
@@ -104,9 +103,9 @@ describe('get_sample_tree', () => {
   });
 
   it('keeps a 50-node tree of long names inside the reply budget without dropping nodes', async () => {
-    h.fake.reset();
     installSampleWorld(h.fake, { wideTree: 60 });
-    const r = await h.callTool(token, 'get_sample_tree', { sample_id: 2000, depth: 1, max_nodes: 50 });
+    let r;
+    try { r = await h.callTool(token, 'get_sample_tree', { sample_id: 2000, depth: 1, max_nodes: 50 }); } finally { installSampleWorld(h.fake); }
     expect(r.isError).toBe(false);
     expect(r.json.node_count).toBe(50);
     expect(r.json.nodes).toHaveLength(50);
