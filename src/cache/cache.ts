@@ -12,8 +12,9 @@
  *                    final ⇔ at least one submission of the sample is finished (finishState().finished === true)
  *       submission   final ⇔ submission_finished === true
  *       analysis, analysis_vtis, analysis_summary
- *                    final ⇔ the analysis record's job status is a finished state (analysisFinished() in
- *                    src/tools/shared/analysis-state.ts); an unknown or in-progress status is never stored
+ *                    final ⇔ judgeAnalysisFinal() in src/tools/shared/analysis-state.ts says finished: the
+ *                    record's job status is a finished word, or (no status word at all) its parent submission is
+ *                    finished AND the record carries a result; an unknown, in-progress or unproven state is never stored
  *       hash_lookup / url_lookup   final ⇔ the lookup found a sample (an empty list is NEVER cached: the sample may
  *                    be submitted a minute later); only the hash → sample_id mapping is stored
  *       anything else (quota, system_info, in-progress objects, binaries) is never cached.

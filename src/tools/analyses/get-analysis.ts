@@ -1,4 +1,4 @@
-/** get_analysis: one analysis (analyzer run). GET /rest/analysis/{id}; cached only when its job status is finished. */
+/** get_analysis: one analysis (analyzer run). GET /rest/analysis/{id}; cached only when judgeAnalysisFinal says finished. */
 import { z } from 'zod';
 import { defineTool } from '../../mcp/registry.js';
 import { finalFields, loadAnalysis, verdictNote } from '../shared/analysis-state.js';
@@ -10,7 +10,9 @@ export const getAnalysis = defineTool({
     + 'analysis_id: analyzer, job type and status, VM and platform, verdict (malicious | suspicious | clean | unknown; '
     + 'unknown is NOT clean), vti_score (0-100 evidence of this run), YARA match count, result text, quota type, whether '
     + 'the child-sample cap cut the run short, sample_id, submission_id, web_url. `verdict_final: false` = the job is '
-    + 'still running or its state is unknown (not cached). Args: analysis_id, fresh.',
+    + 'still running or its state is unknown (not cached). `finished_by` says how it was judged: `job_status` (the '
+    + 'record\'s own status) or `submission_finished` (VMRay gave no status: its submission is finished and the record '
+    + 'carries a result). Args: analysis_id, fresh.',
   input: z.object({
     analysis_id: z.number().int().positive().max(2 ** 53 - 1).describe('VMRay analysis id.'),
     fresh: z.boolean().optional().describe('true = ignore the local cache and read VMRay live.'),
@@ -30,6 +32,7 @@ export const getAnalysis = defineTool({
       found: true,
       analysis: a.analysis,
       ...fin,
+      ...(a.finished_by && a.finished_by !== 'cache' ? { finished_by: a.finished_by } : {}),
       ...(vnote ? { note: vnote } : {}),
       source: a.source,
       fetched_at: a.fetched_at,

@@ -2,6 +2,8 @@
  * Shared seams of the `analyses` group (owned by that group; other groups may import):
  *
  *   analysisFinished(status)                 → true / false / null from an analysis or job status string
+ *   judgeAnalysisFinal(record, subFinished)  → THE analysis finish rule (below): { finished, rule, reason }
+ *   judgeAnalysisRecord(ctx, record)         → the same, reading the parent submission only when needed
  *   loadAnalysis(ctx, id, { fresh })         → the normalised analysis + whether it is finished (cached only when finished)
  *   readSampleScoped(ctx, { ... })           → a per-sample object (VTIs, IOCs, MITRE) through the cache rule, with the
  *                                              sample's finish state (sampleFinal) for the "is it final?" fields
@@ -12,6 +14,18 @@
  * The "is it finished?" rule (docs/CONTRACT.md §6): a verdict from an in-progress sample, submission or analysis is
  * marked `verdict_final: false` and never cached; when the state cannot be determined it is `null`, the reply says
  * so, and nothing is cached. `unknown` is a verdict of its own and never presented as clean.
+ *
+ * An ANALYSIS is final (judgeAnalysisFinal) by the first rule that applies:
+ *  1. `job_status`: the record carries `analysis_job_status` → its word decides (finished / in progress; a word this
+ *     server does not know = null, never final, and no other rule is tried).
+ *  2. `submission_finished`: the record carries NO status word (VMRay 2026.4.0: neither the list row nor the record
+ *     has one, docs/LIVE-CHECKS.md L8) → final only when ALL of: its parent submission (`analysis_submission_id`)
+ *     reads `submission_finished === true`; the record carries a result (a non-empty `analysis_verdict` /
+ *     `analysis_severity` / `analysis_result_str`, a numeric `analysis_vti_score`, or an `analysis_result_code`,
+ *     each used only when present); no `*_aggregation_state` field names work in progress. A running parent
+ *     submission = in progress (false). Anything missing or unreadable = null (not final, never cached).
+ *  The same evidence BaitBox's sandbox integration relies on: it never reads an analysis status, it waits for
+ *  `submission_finished` and then reads the submission's analyses.
  */
 import { cacheKey, type CacheKind } from '../../cache/index.js';
 import { ToolError, fromVmrayError } from '../../mcp/errors.js';
@@ -21,8 +35,9 @@ import { vmrayTimeIso } from '../../vmray/classify.js';
 import type { VmrayReply } from '../../vmray/client.js';
 import { VmrayError } from '../../vmray/errors.js';
 import { getAnalysis } from '../../vmray/api/analysis-reads.js';
+import { getSubmission } from '../../vmray/api/submissions.js';
 import {
-  foldVerdict, int, intList, normalizeAnalysis, normalizeSubmission, num, obj, str, strList,
+  bool, foldVerdict, int, intList, normalizeAnalysis, normalizeSubmission, num, obj, str, strList,
   type Analysis, type Submission, type Verdict,
 } from '../../vmray/types.js';
 import { readThrough, sampleFinal, type FinalState } from './sample-state.js';
@@ -40,6 +55,87 @@ export function analysisFinished(status: string | null | undefined): boolean | n
   if (FINISHED_STATES.has(s)) return true;
   if (RUNNING_STATES.has(s)) return false;
   return null;
+}
+
+export type AnalysisFinalRule = 'job_status' | 'submission_finished';
+/** Closed vocabulary: why judgeAnalysisFinal answered what it did. */
+export type AnalysisFinalReason =
+  | 'job_status_finished' | 'job_status_running' | 'job_status_unknown_word'
+  | 'submission_finished_with_result' | 'submission_running' | 'submission_unknown' | 'no_submission_id'
+  | 'no_result_field' | 'aggregation_in_progress';
+
+export interface AnalysisFinal {
+  finished: boolean | null;
+  /** The rule that decided (null: nothing proved either way). */
+  rule: AnalysisFinalRule | null;
+  reason: AnalysisFinalReason;
+}
+
+const AGGREGATION_RUNNING = /progress|pending|running|queued|processing|working|started|waiting|scheduled/;
+
+/** Keys `*_aggregation_state` whose word names work in progress (2026.4.0 carries ioc / mitre_attack ones). */
+export function aggregationInProgress(record: Record<string, unknown>): boolean {
+  return Object.entries(record).some(([k, v]) => k.endsWith('_aggregation_state') && typeof v === 'string'
+    && (RUNNING_STATES.has(v.trim().toLowerCase()) || AGGREGATION_RUNNING.test(v.trim().toLowerCase())));
+}
+
+/** Whether the record carries a result of the run; each field is used only when present. */
+export function hasResultField(record: Record<string, unknown>): boolean {
+  const nonEmpty = (v: unknown): boolean => typeof v === 'string' && v.trim() !== '';
+  return nonEmpty(record.analysis_verdict) || nonEmpty(record.analysis_severity) || nonEmpty(record.analysis_result_str)
+    || typeof record.analysis_vti_score === 'number'
+    || typeof record.analysis_result_code === 'number' || nonEmpty(record.analysis_result_code);
+}
+
+/** Whether rule 2 applies, i.e. judging needs the parent submission's finished flag. */
+export function needsSubmissionState(record: Record<string, unknown>): boolean {
+  return str(record.analysis_job_status) === null;
+}
+
+/**
+ * THE analysis finish rule (see the header). `submissionFinished` is the parent submission's `submission_finished`
+ * (true / false / null = not read or unreadable); ignored when the record has its own status word.
+ */
+export function judgeAnalysisFinal(record: Record<string, unknown>, submissionFinished: boolean | null): AnalysisFinal {
+  const status = str(record.analysis_job_status);
+  if (status !== null) {
+    const f = analysisFinished(status);
+    return f === true ? { finished: true, rule: 'job_status', reason: 'job_status_finished' }
+      : f === false ? { finished: false, rule: 'job_status', reason: 'job_status_running' }
+        : { finished: null, rule: null, reason: 'job_status_unknown_word' };
+  }
+  if (int(record.analysis_submission_id) === null) return { finished: null, rule: null, reason: 'no_submission_id' };
+  if (submissionFinished === false) return { finished: false, rule: 'submission_finished', reason: 'submission_running' };
+  if (submissionFinished !== true) return { finished: null, rule: null, reason: 'submission_unknown' };
+  if (aggregationInProgress(record)) return { finished: false, rule: 'submission_finished', reason: 'aggregation_in_progress' };
+  if (!hasResultField(record)) return { finished: null, rule: null, reason: 'no_result_field' };
+  return { finished: true, rule: 'submission_finished', reason: 'submission_finished_with_result' };
+}
+
+/**
+ * A submission's `submission_finished` through the cache rule (the submission is stored only when finished, as
+ * get_submission does): true / false / null (unknown, purged or unreadable; aborts and auth failures escape).
+ */
+export async function submissionFinishedOf(ctx: ToolContext, submissionId: number): Promise<boolean | null> {
+  try {
+    const r = await readThrough<Record<string, unknown>>(ctx, {
+      key: cacheKey.submission(submissionId), kind: 'submission', sampleId: null,
+      fetch: () => getSubmission(ctx.vmray, submissionId),
+      isFinal: d => bool(d.submission_finished) === true,
+    });
+    return bool(r.data.submission_finished);
+  } catch (e) {
+    if (e instanceof VmrayError && (e.kind === 'aborted' || e.kind === 'auth')) throw e;
+    ctx.log.info('parent submission unreadable; analysis finish state unknown', { submission_id: submissionId, kind: e instanceof VmrayError ? e.kind : 'unknown' });
+    return null;
+  }
+}
+
+/** judgeAnalysisFinal with the parent submission read only when the record has no status word of its own. */
+export async function judgeAnalysisRecord(ctx: ToolContext, record: Record<string, unknown>): Promise<AnalysisFinal> {
+  if (!needsSubmissionState(record)) return judgeAnalysisFinal(record, null);
+  const sid = int(record.analysis_submission_id);
+  return judgeAnalysisFinal(record, sid === null ? null : await submissionFinishedOf(ctx, sid));
 }
 
 export interface FinalFields {
@@ -78,25 +174,37 @@ export function notFoundAs(e: unknown, what: string, detail: Record<string, unkn
 export interface LoadedAnalysis {
   analysis: Analysis & { submission_id: number | null };
   finished: boolean | null;
+  /** Which rule judged it (judgeAnalysisFinal); `cache` = it was final when stored. */
+  finished_by: AnalysisFinalRule | 'cache' | null;
   source: Source;
   fetched_at: string;
 }
 
-/** GET /rest/analysis/{id} through the cache rule (cached only when the analysis is finished). */
+/** GET /rest/analysis/{id} through the cache rule (cached only when judgeAnalysisFinal says finished). */
 export async function loadAnalysis(ctx: ToolContext, analysisId: number, opts: { fresh?: boolean } = {}): Promise<LoadedAnalysis> {
   let r;
+  let judged: AnalysisFinal = { finished: null, rule: null, reason: 'submission_unknown' };
   try {
     r = await readThrough<Record<string, unknown>>(ctx, {
       key: cacheKey.analysis(analysisId), kind: 'analysis', sampleId: null, fresh: opts.fresh === true,
       fetch: () => getAnalysis(ctx.vmray, analysisId),
-      isFinal: d => normalizeAnalysis(d, ctx.vmray.baseUrl) !== null && analysisFinished(str(d.analysis_job_status)) === true,
+      isFinal: async d => {
+        if (normalizeAnalysis(d, ctx.vmray.baseUrl) === null) return false;
+        judged = await judgeAnalysisRecord(ctx, d);
+        return judged.finished === true;
+      },
     });
   } catch (e) {
     notFoundAs(e, `analysis ${analysisId}`, { analysis_id: analysisId });
   }
   const analysis = normalizeAnalysis(r.data, ctx.vmray.baseUrl);
   if (!analysis) throw new ToolError('upstream_unavailable', 'VMRay answered with something that is not an analysis record', true, { analysis_id: analysisId });
-  return { analysis: { ...analysis, submission_id: int(r.data.analysis_submission_id) }, finished: r.source === 'cache' ? true : analysisFinished(analysis.job_status), source: r.source, fetched_at: r.fetched_at };
+  const fromCache = r.source === 'cache';
+  return {
+    analysis: { ...analysis, submission_id: int(r.data.analysis_submission_id) },
+    finished: fromCache ? true : judged.finished, finished_by: fromCache ? 'cache' : judged.rule,
+    source: r.source, fetched_at: r.fetched_at,
+  };
 }
 
 export interface SampleScoped<T> {
