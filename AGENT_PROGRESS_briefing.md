@@ -6,9 +6,14 @@
   object_type / actor_sub / group filters, indexes in migration 1, `src/cache/stats.ts`, `storeOf(cache)`.
 - local tools: search_local_history, get_cache_stats, list_audit_log (own rows by token sub; admin group sees all);
   tests/tools/local-tools.test.ts.
+- briefing: skills-doc / skills-guide / skills-url / skills-formats / skills-routes / get-skills / resources
+  (prompts triage_hash, explain_verdict, hunt_iocs, submit_and_follow; resource vmray://briefing/skills.md);
+  app.ts mounts the routes (own commit); docs/mcp-skills.md; tests/briefing/*.
+- typecheck, lint, full jest green.
 
 ## Doing
-- briefing: SKILLS.md generator, formats, HTTP routes, prompts, get_skills, docs/mcp-skills.md.
+- nothing
 
-## Next
-- tests for the briefing; typecheck + lint + full jest; push.
+## Next (integrator)
+- After merging the other groups: run tests/briefing/skills-doc.test.ts — every new tool must have a TOOL_GUIDE line
+  in its own group (it already has one for every planned name).
