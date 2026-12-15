@@ -134,6 +134,12 @@ In `librechat.yaml`, under `mcpServers`:
 LibreChat reads this file only at start: restart its app service afterwards (a short interruption; running
 conversations are cut).
 
+**The briefing (skill).** Nothing to install for clients that support the MCP Skills extension (Claude Code, also in
+VS Code and the Desktop app): they load the skill `skill://vmray-mcp/SKILL.md` from the server once the user is
+signed in, and ask the user to approve it; after a server upgrade or a change of the user's groups they ask again
+(the content changed). LibreChat does not load MCP skills: give it the briefing with the `librechat-yaml` download
+(`serverInstructions`) or as an uploaded skill (`skill-zip`), see docs/mcp-skills.md.
+
 ### A6. When it does not work
 
 | What you see | Cause | Fix |

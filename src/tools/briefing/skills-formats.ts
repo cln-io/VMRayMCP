@@ -93,8 +93,9 @@ connected in the same client (each user signs in with OAuth).
 - **LibreChat**: Skills > Upload a skill, with this zip or the \`.skill\` download. The MCP server itself is
   configured with the \`librechat-vmray-mcp.yaml\` download.
 - **claude.ai**: Customize > Skills > Upload skill, with this zip.
-- **Claude Code**: unzip so the folder lands at \`.claude/skills/${SKILL_NAME}/SKILL.md\` (project) or
-  \`~/.claude/skills/${SKILL_NAME}/SKILL.md\` (personal).
+- **Claude Code**: nothing to install when it supports skills from MCP servers: it loads this skill from the
+  server itself (\`${SKILL_NAME}\` under \`/skills\`). Otherwise unzip so the folder lands at
+  \`.claude/skills/${SKILL_NAME}/SKILL.md\` (project) or \`~/.claude/skills/${SKILL_NAME}/SKILL.md\` (personal).
 
 The skill lists only the tools that were available when it was generated: download it again after an upgrade or
 a permission change.

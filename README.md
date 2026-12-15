@@ -165,6 +165,13 @@ resource URL (`MCP_RESOURCE_URL`) and carry the scope `MCP_REQUIRED_SCOPE` (defa
 claude mcp add vmray --transport http https://vmray-mcp.example.test/mcp
 ```
 
+**The briefing comes with the connection.** The server serves its briefing (which tools to use when, pitfalls,
+answer style) as the Agent Skill `skill://vmray-mcp/SKILL.md` through the MCP Skills extension
+(`io.modelcontextprotocol/skills`), generated for the signed-in user. Claude Code (public beta; also in VS Code and
+the Desktop app) lists it as `vmray:vmray-mcp` and asks once per version before loading it; after an upgrade or a
+permission change it asks again. Clients without the extension are pointed at the same URI by the server's
+instructions, or use the downloads (`GET /skills/download`, LibreChat block). Details: docs/mcp-skills.md.
+
 Operators can check the deployment end to end with `GET /selftest` (`Authorization: Bearer
 <VMRAY_MCP_SELFTEST_TOKEN>`; off when unset): configuration, local DB, the MCP tool list in process, VMRay
 reachability and both quota pools. It never submits anything.
