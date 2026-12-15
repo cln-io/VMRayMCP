@@ -113,4 +113,4 @@ summary_vtis, the real web-archive member names (L13 ignored_shapes / total).
 - [x] CI pins: checkout v7.0.1, setup-node v7.2.0; docker actions already latest (comments now exact). actionlint ok.
 - [x] overrides glob ^14.0.6, minimatch ^11.0.8 → npm audit 0. typecheck, lint, 600 tests, coverage run, build,
       docker image (node v26.15.0, `version` ok) green. e2e not run locally (1.66 browsers not installed).
-- [ ] push, CI
+- [x] pushed 02c244b..9679b74; CI run 49670716922 green (check, e2e 10 passed, image pushed ghcr :latest :main :sha-9679b74); Dependabot alerts 1-5 fixed, 0 open.
