@@ -76,3 +76,13 @@ d7a8b2e (live-check L8 record_keys / state words / parent flag / record_final, L
 end to end), 9a290f6 (LIVE-CHECKS second run, newest-first proven wording). Checks (after rebase on c346731): typecheck, lint, 572 tests, build.
 Unverified until the next run: record carries `analysis_submission_id` + a result field (L8 record_keys /
 record_final), the aggregation-state words, L11-L13 on a real finished analysis, L16 live → cache.
+
+## Diagnose CLI inspection commands (2026-12-15, main)
+Goal: `store`, `cache stats|list|show|probe`, `history`, `live-check`, `vmray get`, `version`; nearest-command
+suggestion; grouped help; tests; docs/DIAGNOSE.md + README; smoke D9.
+Plan: (1) src/cli/common.ts (helpers moved out of commands.ts); (2) src/cli/inspect.ts (store, cache stats/list/show,
+history, version: read-only SQL, never ObjectCache.get which bumps hits / deletes); (3) src/cli/live.ts (cache probe
+on an in-memory store + read groups only like live-check; live-check in process; vmray get: GET, /rest/ only, no
+download-looking segment, audit line on the `audit` log channel — the DB stays read-only); (4) tests
+tests/diagnose/cli-inspect.test.ts (+ read-only proof); (5) docs; (6) smoke.
+Status: code + tests committed (dd7bb64); next docs (DIAGNOSE.md, README), smoke D9, full checks, push.
