@@ -25,7 +25,7 @@ const writes = () => h.fake.requests.filter(r => r.method !== 'GET');
 describe('add_tag / remove_tag', () => {
   it('adds a tag to a submission: read first, one POST (tag URL-encoded), ids returned, sample cache invalidated', async () => {
     h.store.db.exec(`INSERT INTO cache_objects (key, kind, sample_id, data, bytes, fetched_at, hits) VALUES ('sample:1101', 'sample', 1101, '{}', 2, '${new Date().toISOString()}', 0)`);
-    const r = await call('add_tag', { target: 'submission', id: 5203, tag: 'case:42' });
+    const r = await call('add_tag', { submission_id: 5203, tag: 'case:42' });
     expect(r.json).toMatchObject({ submission_id: 5203, sample_id: 1101, changed: true, previously_present: false });
     expect(h.fake.count('GET', '/rest/submission/5203')).toBe(1);
     expect(h.fake.count('POST', '/rest/submission/5203/tag/case%3A42')).toBe(1);
@@ -35,48 +35,48 @@ describe('add_tag / remove_tag', () => {
   });
 
   it('tags an analysis', async () => {
-    const r = await call('add_tag', { target: 'analysis', id: 9101, tag: 'triaged' });
+    const r = await call('add_tag', { analysis_id: 9101, tag: 'triaged' });
     expect(r.json).toMatchObject({ analysis_id: 9101, sample_id: 1101, changed: true });
     expect(h.fake.count('POST', '/rest/analysis/9101/tag/triaged')).toBe(1);
   });
 
   it('sends nothing when the record already shows the wanted state', async () => {
-    expect((await call('add_tag', { target: 'analysis', id: 9101, tag: 'existing' })).json).toMatchObject({ changed: false });
-    expect((await call('remove_tag', { target: 'submission', id: 5203, tag: 'absent' })).json).toMatchObject({ changed: false });
+    expect((await call('add_tag', { analysis_id: 9101, tag: 'existing' })).json).toMatchObject({ changed: false });
+    expect((await call('remove_tag', { submission_id: 5203, tag: 'absent' })).json).toMatchObject({ changed: false });
     expect(writes()).toHaveLength(0);
   });
 
   it('removes a tag once when the record does not list tags (unknown state)', async () => {
-    const r = await call('remove_tag', { target: 'submission', id: 5204, tag: 'x' });
+    const r = await call('remove_tag', { submission_id: 5204, tag: 'x' });
     expect(r.json).toMatchObject({ changed: true, previously_present: null });
     expect(h.fake.count('DELETE', '/rest/submission/5204/tag/x')).toBe(1);
   });
 
   it('refuses the server marker tag on add (it would make a foreign submission deletable), allows it on remove', async () => {
-    expect((await call('add_tag', { target: 'submission', id: 5203, tag: MARKER_TAG.toUpperCase() })).json.error).toBe('invalid_argument');
+    expect((await call('add_tag', { submission_id: 5203, tag: MARKER_TAG.toUpperCase() })).json.error).toBe('invalid_argument');
     expect(writes()).toHaveLength(0);
-    expect((await call('remove_tag', { target: 'submission', id: 5201, tag: MARKER_TAG })).json.changed).toBe(true);
+    expect((await call('remove_tag', { submission_id: 5201, tag: MARKER_TAG })).json.changed).toBe(true);
   });
 
   it.each(['bad tag', 'a/b', '../x', 'x'.repeat(65), 'ü'])('refuses the tag %j before any call', async tag => {
-    expect((await call('add_tag', { target: 'submission', id: 5203, tag })).json.error).toBe('invalid_argument');
+    expect((await call('add_tag', { submission_id: 5203, tag })).json.error).toBe('invalid_argument');
     expect(h.fake.requests).toHaveLength(0);
   });
 
   it('not_found for an unknown target, with no write', async () => {
-    expect((await call('add_tag', { target: 'analysis', id: 1, tag: 't' })).json.error).toBe('not_found');
+    expect((await call('add_tag', { analysis_id: 1, tag: 't' })).json.error).toBe('not_found');
     expect(writes()).toHaveLength(0);
   });
 
   it('a 403 from VMRay keeps the ids in the audit row', async () => {
     h.fake.route('POST', '/rest/submission/:id/tag/:tag', () => vmrayError(403, 'not allowed'));
-    expect((await call('add_tag', { target: 'submission', id: 5203, tag: 't' })).json.error).toBe('upstream_forbidden');
+    expect((await call('add_tag', { submission_id: 5203, tag: 't' })).json.error).toBe('upstream_forbidden');
     expect(h.store.audit.list({ limit: 1 }).rows[0]).toMatchObject({ outcome: 'error', detail: { submission_id: 5203, sample_id: 1101 } });
   });
 
   it('a tag echoing quota wording in an error is not a quota refusal', async () => {
     h.fake.route('POST', '/rest/submission/:id/tag/:tag', () => vmrayError(400, 'Invalid tag quota_limit_reached'));
-    expect((await call('add_tag', { target: 'submission', id: 5203, tag: 'quota_limit_reached' })).json.error).toBe('upstream_rejected');
+    expect((await call('add_tag', { submission_id: 5203, tag: 'quota_limit_reached' })).json.error).toBe('upstream_rejected');
   });
 });
 

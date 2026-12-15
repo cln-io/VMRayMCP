@@ -77,9 +77,6 @@ export const TOOL_GUIDE: Readonly<Record<string, ToolGuide>> = {
   remove_tag: { group: 'tags', task: 'manage', text: 'Remove a tag. Needs `confirm: true`.' },
   // delete
   delete_submission: { group: 'delete', task: 'manage', text: 'Delete a submission: IRREVERSIBLE, and only submissions this server tagged. Ask twice; needs `confirm: true`.' },
-  // downloads
-  download_sample: { group: 'downloads', task: 'downloads', text: 'The sample\'s bytes as a password-protected archive resource. LIVE MALWARE: only when the user explicitly needs the file.' },
-  download_dropped_file: { group: 'downloads', task: 'downloads', text: 'A file an analysis dropped, as a protected archive resource. LIVE MALWARE.' },
 };
 
 /** Prompts of the server and what each is for (named in the narrative; registered in resources.ts). */

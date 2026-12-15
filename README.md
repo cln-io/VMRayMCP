@@ -50,6 +50,95 @@ unknown `VMRAY_MCP_*` variable (a retired name or a typo) is such a problem too.
 Each group also takes `VMRAY_MCP_SCOPE_<GROUP>` (an OAuth scope the token must carry) and `VMRAY_MCP_USER_GROUP_<GROUP>` (an identity-provider group the caller must be in), both optional. Non-read groups always need `confirm: true` per call.
 <!-- END GENERATED: tool groups -->
 
+### Tools
+
+<!-- BEGIN GENERATED: tool list (npm run gen:groups) -->
+34 tools. Endpoints and how sure each one is: docs/TOOLS-PLAN.md.
+
+**samples** (on by default; read): 5 tools
+
+| Tool | Kind | Notes | What it does |
+|---|---|---|---|
+| `get_sample` | read |  | Get sample |
+| `get_sample_by_url` | read |  | Get sample by URL |
+| `get_sample_threat_names` | read |  | Get sample threat names and classifications |
+| `get_sample_tree` | read |  | Get child-sample tree |
+| `list_samples` | read |  | List samples |
+
+**analyses** (on by default; read): 12 tools
+
+| Tool | Kind | Notes | What it does |
+|---|---|---|---|
+| `get_analysis` | read |  | Get analysis |
+| `get_analysis_summary` | read |  | Get analysis summary (digest) |
+| `get_jobs` | read |  | Get running jobs |
+| `get_reputation` | read |  | Get reputation lookups |
+| `get_sample_iocs` | read |  | Get IOCs |
+| `get_sample_mitre` | read |  | Get MITRE ATT&CK techniques |
+| `get_sample_vtis` | read |  | Get VTIs (behaviour findings) |
+| `get_submission` | read |  | Get submission |
+| `list_analyses` | read |  | List analyses |
+| `list_submissions` | read |  | List submissions |
+| `list_submissions_finished` | read |  | List submissions finished in a time range |
+| `search_submissions` | read |  | Search submissions by URL |
+
+**media** (on by default; read): 4 tools
+
+| Tool | Kind | Notes | What it does |
+|---|---|---|---|
+| `get_analysis_file` | read |  | Get analysis report file |
+| `get_analysis_screenshots` | read |  | Get analysis screenshots |
+| `get_sample_report` | read |  | Get sample PDF report availability |
+| `list_analysis_screenshots` | read |  | List analysis screenshots |
+
+**quota** (on by default; read): 1 tool
+
+| Tool | Kind | Notes | What it does |
+|---|---|---|---|
+| `get_quota` | read |  | Get VMRay quota |
+
+**local** (on by default; read): 3 tools
+
+| Tool | Kind | Notes | What it does |
+|---|---|---|---|
+| `get_cache_stats` | read |  | Local cache statistics |
+| `list_audit_log` | read |  | List audit log |
+| `search_local_history` | read |  | Search local history |
+
+**briefing** (on by default; read): 2 tools
+
+| Tool | Kind | Notes | What it does |
+|---|---|---|---|
+| `get_documentation` | read |  | Documentation |
+| `get_skills` | read |  | Briefing (SKILLS.md) |
+
+**submit** (off by default; submit): 4 tools
+
+| Tool | Kind | Notes | What it does |
+|---|---|---|---|
+| `reanalyze_sample` | submit | `confirm: true` | Re-analyse a URL sample |
+| `submit_email` | submit | `confirm: true` | Submit an email (EML) for analysis |
+| `submit_file` | submit | `confirm: true` | Submit a file for analysis |
+| `submit_url` | submit | `confirm: true` | Submit a URL for analysis |
+
+**tags** (off by default; manage): 2 tools
+
+| Tool | Kind | Notes | What it does |
+|---|---|---|---|
+| `add_tag` | manage | `confirm: true`, idempotent | Add a tag to an analysis or submission |
+| `remove_tag` | manage | `confirm: true`, idempotent | Remove a tag from an analysis or submission |
+
+**delete** (off by default; manage, destructive): 1 tool
+
+| Tool | Kind | Notes | What it does |
+|---|---|---|---|
+| `delete_submission` | manage | `confirm: true`, destructive | Delete a submission (irreversible) |
+
+**downloads** (off by default; read): 0 tools
+
+_No tools: the group exists so that such a tool would be off by default and audited._
+<!-- END GENERATED: tool list -->
+
 ## Connecting a client
 
 The endpoint is `https://<your host>/mcp`. Clients that support MCP authorization discover the authorization

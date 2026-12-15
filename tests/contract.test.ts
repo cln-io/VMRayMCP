@@ -60,6 +60,18 @@ describe('tools', () => {
       expect(plan).toContain(`## ${g} (`);
     }
   });
+  it('docs/TOOLS-PLAN.md (as built) lists exactly the registry: every tool once, under its group, with its kind', () => {
+    const rows: string[] = [];
+    let group: string | null = null;
+    for (const line of read('docs/TOOLS-PLAN.md').split('\n')) {
+      const h = /^## (\w+) \(/.exec(line);
+      if (h) { group = h[1]; continue; }
+      if (/^## /.test(line)) { group = null; continue; }
+      const r = /^\| `([a-z_0-9]+)` \| (\w+) \|/.exec(line);
+      if (group && r) rows.push(`${r[1]}:${group}:${r[2]}`);
+    }
+    expect(rows.sort()).toEqual(ALL_TOOLS.map(t => `${t.name}:${t.group}:${t.kind}`).sort());
+  });
   it('`next` is never a list of suggestions (CONTRACT §5.1: next = the next-page call or null, follow_up = other calls)', () => {
     const files: string[] = [];
     const walk = (d: string): void => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (p.endsWith('.ts')) files.push(p); } };

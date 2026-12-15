@@ -1,12 +1,13 @@
 /**
- * npm run gen:groups — rewrites the generated tool-group blocks of docs/CONTRACT.md, README.md and .env.example
- * from src/groups.ts (tests/contract.test.ts fails while they differ).
+ * npm run gen:groups — rewrites the generated blocks of docs/CONTRACT.md, README.md and .env.example from
+ * src/groups.ts, src/env-vars.ts and the tool registry (tests/contract.test.ts fails while they differ).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ENV_GEN_BEGIN, ENV_GEN_END, GEN_BEGIN, GEN_END, groupsEnvExample, groupsMarkdown } from '../src/groups.js';
 import { ENV_FILE_BEGIN, ENV_FILE_END, ENV_TABLE_BEGIN, ENV_TABLE_END, envFile, envMarkdown } from '../src/env-vars.js';
+import { TOOLS_GEN_BEGIN, TOOLS_GEN_END, toolsMarkdown } from '../src/tools/catalog-markdown.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -15,6 +16,7 @@ export const BLOCKS: ReadonlyArray<readonly [string, string, string, () => strin
   ['docs/CONTRACT.md', GEN_BEGIN, GEN_END, groupsMarkdown],
   ['docs/CONTRACT.md', ENV_TABLE_BEGIN, ENV_TABLE_END, envMarkdown],
   ['README.md', GEN_BEGIN, GEN_END, groupsMarkdown],
+  ['README.md', TOOLS_GEN_BEGIN, TOOLS_GEN_END, toolsMarkdown],
   ['.env.example', ENV_FILE_BEGIN, ENV_FILE_END, envFile],
   ['.env.example', ENV_GEN_BEGIN, ENV_GEN_END, groupsEnvExample],
 ];

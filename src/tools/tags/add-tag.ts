@@ -5,10 +5,10 @@ import { changeTag, tagInput } from './tag-target.js';
 export const addTag = defineTool({
   name: 'add_tag',
   title: 'Add a tag to an analysis or submission',
-  description: 'Add a tag to a VMRay analysis or submission (POST /rest/{target}/{id}/tag/{tag}). Changes shared VMRay data '
+  description: 'Add a tag to a VMRay analysis (analysis_id) or submission (submission_id): exactly one of the two. Changes shared VMRay data '
     + 'colleagues see; costs no quota. Reads the target first (it must exist); when it already carries the tag nothing is sent. '
     + 'Tags: letters, digits and _ . : - (1-64). The server\'s own submission marker tag cannot be added. Needs confirm: true. '
-    + 'Returns the ids and changed: true/false.',
+    + 'Args: analysis_id | submission_id, tag, confirm. Returns the ids and changed: true/false.',
   input: tagInput,
   group: 'tags',
   kind: 'manage',

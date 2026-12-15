@@ -26,8 +26,8 @@ const CASES: Case[] = [
   { name: 'submit_file', route: '/rest/sample/submit', group: 'submit', args: { content_base64: NEW_FILE.toString('base64'), filename: 'invoice.exe' }, method: 'POST', path: /^\/rest\/sample\/submit$/, success: () => submitAccepted(), destructive: false },
   { name: 'submit_email', route: '/rest/sample/submit', group: 'submit', args: { eml_base64: EML.toString('base64') }, method: 'POST', path: /^\/rest\/sample\/submit$/, success: () => submitAccepted(), destructive: false },
   { name: 'reanalyze_sample', route: '/rest/sample/submit', group: 'submit', args: { sample_id: 1201 }, method: 'POST', path: /^\/rest\/sample\/submit$/, success: () => submitAccepted(), destructive: false },
-  { name: 'add_tag', route: '/rest/submission/:id/tag/:tag', group: 'tags', args: { target: 'submission', id: 5203, tag: 'triaged' }, method: 'POST', path: /^\/rest\/submission\/5203\/tag\/triaged$/, success: () => ({ body: { result: 'ok' } }), destructive: false },
-  { name: 'remove_tag', route: '/rest/submission/:id/tag/:tag', group: 'tags', args: { target: 'submission', id: 5201, tag: 'other' }, method: 'DELETE', path: /^\/rest\/submission\/5201\/tag\/other$/, success: () => ({ body: { result: 'ok' } }), destructive: false },
+  { name: 'add_tag', route: '/rest/submission/:id/tag/:tag', group: 'tags', args: { submission_id: 5203, tag: 'triaged' }, method: 'POST', path: /^\/rest\/submission\/5203\/tag\/triaged$/, success: () => ({ body: { result: 'ok' } }), destructive: false },
+  { name: 'remove_tag', route: '/rest/submission/:id/tag/:tag', group: 'tags', args: { submission_id: 5201, tag: 'other' }, method: 'DELETE', path: /^\/rest\/submission\/5201\/tag\/other$/, success: () => ({ body: { result: 'ok' } }), destructive: false },
   { name: 'delete_submission', route: '/rest/submission/:id', group: 'delete', args: { submission_id: 5201 }, method: 'DELETE', path: /^\/rest\/submission\/5201$/, success: () => ({ body: { result: 'ok', data: {} } }), destructive: true },
 ];
 

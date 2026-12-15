@@ -399,7 +399,6 @@ function section11(v: View): string {
     ['Quota left', ['get_quota']],
     ['Submit something', ['submit_url', 'submit_file', 'submit_email', 'reanalyze_sample']],
     ['Tag / delete', ['add_tag', 'remove_tag', 'delete_submission']],
-    ['The file itself', ['download_sample', 'download_dropped_file']],
     ['Who looked at / submitted what here', ['search_local_history', 'list_audit_log', 'get_cache_stats']],
     ['How does this work?', ['get_documentation', 'get_skills']],
   ];

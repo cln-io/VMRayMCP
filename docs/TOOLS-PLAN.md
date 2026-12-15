@@ -1,104 +1,119 @@
-# Tools plan
+# Tools as built
 
-Every planned tool, by group (the groups and their switches: `src/groups.ts`, docs/CONTRACT.md §3). Built today:
-`get_sample`, `submit_url`, `get_documentation` (marked ✅). Each line: name · kind · endpoint(s) · inputs ·
-bounds. "Unverified" = from public client code only (research/vmray-manage-endpoints.md): build it behind a
-first live check, and report `unsupported` on a 404/405 from VMRay.
+Every tool this server ships, by group (groups, switches and defaults: `src/groups.ts`, docs/CONTRACT.md §3; the
+README carries the same list generated from the registry). A test holds the tool rows below equal to the live
+registry (name, group, kind): a new tool adds its row here in the same change.
 
-All lists: `limit` (clamped), `after_id` cursor (→ `_last_id`, `_order=asc`) via `listBounded()`, honest
-`truncated` / `total_is_lower_bound`. All replies of cacheable objects: `source`, `fetched_at`, `fresh` argument.
+**Confidence** of the VMRay endpoint behind each tool (VMRay's own API reference is not public; sources in
+`research/`):
+- **V** vendor code: seen in code VMRay wrote and ships.
+- **O** observed: seen answering on a real deployment by an earlier client (and in vendor code).
+- **T** third-party code only: seen in someone else's working client. The tool reports `unsupported` on a
+  404/405 without VMRay's envelope, and the endpoint is on the first-run list in docs/LIVE-CHECKS.md.
+
+All lists are bounded (`limit`, clamped) and paged (`after_id` → VMRay `_last_id` + `_order=asc` via
+`listBounded()`; `before_id` on this server's own tables; `offset` where the tool pages locally); `next` is the
+literal next-page call, `follow_up` the suggested other calls (CONTRACT §5.1). Tools that can answer from the cache
+take `fresh: true` and say `source` / `fetched_at`.
 
 ## samples (read, default on)
 
-| tool | endpoint(s) | inputs | bounds / notes |
-|---|---|---|---|
-| ✅ `get_sample` | `GET /rest/sample/{id}`, `GET /rest/sample/{type}/{hash}`, `GET /rest/submission/sample/{id}` | `sample_id` \| `hash`, `fresh?` | empty list = not_found; pending noted; cache only when finished |
-| `get_sample_by_url` | `GET /rest/sample?sample_url=` | `url` (≤ 2048) | 400 = `unsupported` (older servers) |
-| `list_samples` | `GET /rest/sample` (+ `/rest/sample/{created\|type}/{v}`, unverified) | `limit` ≤ 100, `after_id?`, `type?`, `created_from?`/`created_to?` | ranges unverified |
-| `get_sample_tree` | `GET /rest/sample/{id}` recursively (children + `sample_parent_sample_ids`) | `sample_id`, `depth` ≤ 4, `max_nodes` ≤ 50 | per-node fetch with deadline split; cached per (id, depth, nodes) when every node final |
-| `get_sample_threat_names` | `GET /rest/sample/{id}/threat_names`, `/classifications` | `sample_id` | small |
+| tool | kind | endpoint(s) | confidence | notes |
+|---|---|---|---|---|
+| `get_sample` | read | `GET /rest/sample/{id}`, `GET /rest/sample/{md5\|sha1\|sha256}/{hash}`, `GET /rest/submission/sample/{id}` | O | `sample_id` or `hash`; empty lookup = `not_found` (never cached); cached only when a submission finished |
+| `get_sample_by_url` | read | `GET /rest/sample?sample_url=` + the record | O | 400 = `unsupported` (older servers); the URL → sample mapping is cached once found |
+| `get_sample_threat_names` | read | `GET /rest/sample/{id}/threat_names`, `/classifications` | V | own vs. children's names; not cached |
+| `get_sample_tree` | read | `GET /rest/sample/{id}` per node (children + `sample_parent_sample_ids`) | O | `depth` ≤ 4, `max_nodes` ≤ 50, deadline split; each finished node cached |
+| `list_samples` | read | `GET /rest/sample`, `GET /rest/sample/type/{type}` | T | `after_id` paging; `total_is_lower_bound`; never cached |
 
 ## analyses (read, default on)
 
-| tool | endpoint(s) | inputs | bounds / notes |
-|---|---|---|---|
-| `get_submission` | `GET /rest/submission/{id}` | `submission_id`, `fresh?` | finished state; cache only when finished |
-| `list_submissions` | `GET /rest/submission` (+ `?submission_sample_id=`, `?submission_parent_submission_id=`) | `limit` ≤ 100, `after_id?`, `sample_id?`, `parent_submission_id?` | |
-| `search_submissions` | `GET /rest/submission/search?query=` | `url`, `match: exact\|like` | query built server-side, quotes escaped, never a raw query |
-| `list_submissions_finished` | `GET /rest/submission/finish_time/{a}~{b}` | `from`, `to` (UTC), `verdict?`, `limit`, `after_id?` | unverified |
-| `list_analyses` | `GET /rest/analysis/sample/{id}`, `/rest/analysis/submission/{id}` | `sample_id` \| `submission_id`, `limit` | drops `analysis_user_email` |
-| `get_analysis` | `GET /rest/analysis/{id}` | `analysis_id` | |
-| `get_jobs` | `GET /rest/job/submission/{id}`, `/rest/job/sample/{id}`, `/rest/job/{id}` | one id | "No such element" = finished or unknown, not an error |
-| `get_sample_vtis` | `GET /rest/sample/{id}/vtis` (fallback `/threat_indicators`), `GET /rest/analysis/{id}/vtis` | `sample_id` \| `analysis_id`, `limit` ≤ 100 | |
-| `get_sample_iocs` | `GET /rest/sample/{id}/iocs` (`/verdict/{v}`, `?all_artifacts=true`) | `sample_id`, `verdict?`, `all_artifacts?`, `limit` per type ≤ 100 | paged per IOC type |
-| `get_sample_mitre` | `GET /rest/sample/{id}/mitre_attack` | `sample_id` | |
-| `get_reputation` | `GET /rest/reputation_lookup/submission/{id}`, `/sample/{id}` (unverified) | one id | |
-| `get_analysis_summary` | `GET /rest/analysis/{id}/archive/logs/summary_v2.json` (fallback `summary.json`) | `analysis_id`, `section?` | byte cap `VMRAY_MCP_MAX_REPORT_BYTES`; reply = bounded excerpts per section |
+| tool | kind | endpoint(s) | confidence | notes |
+|---|---|---|---|---|
+| `get_submission` | read | `GET /rest/submission/{id}` | O | cached only when finished |
+| `list_submissions` | read | `GET /rest/submission[?submission_sample_id= \| ?submission_parent_submission_id=]` | V | parent filter needs VMRay ≥ 4.2.0 |
+| `search_submissions` | read | `GET /rest/submission/search?query=url like "…"` / `url == "…"` | V (`like`) / T (`==`) | the query is built by the server from `url` + `match`, never taken raw |
+| `list_submissions_finished` | read | `GET /rest/submission/finish_time/{from}~{to}[?submission_verdict=]` | T | UTC window; 404/405 = `unsupported` |
+| `list_analyses` | read | `GET /rest/analysis/sample/{id}`, `GET /rest/analysis/submission/{id}` | V | `analysis_user_email` never carried; not cached |
+| `get_analysis` | read | `GET /rest/analysis/{id}` | V | cached only when its job finished |
+| `get_jobs` | read | `GET /rest/job/{id}`, `/rest/job/sample/{id}`, `/rest/job/submission/{id}` | V | "No such element" = nothing running, not an error; never cached |
+| `get_sample_vtis` | read | `GET /rest/sample/{id}/vtis` (fallback `/threat_indicators`), `GET /rest/analysis/{id}/vtis` | O / V | paged locally |
+| `get_sample_iocs` | read | `GET /rest/sample/{id}/iocs[?all_artifacts=true]` | O / V | paged per category, verdict filter applied locally |
+| `get_sample_mitre` | read | `GET /rest/sample/{id}/mitre_attack` | O | |
+| `get_reputation` | read | `GET /rest/reputation_lookup/submission/{id}`, `/sample/{id}` | V (submission) / T (sample) | never cached |
+| `get_analysis_summary` | read | `GET /rest/analysis/{id}/archive/logs/summary_v2.json` (fallback `logs/summary.json`) | V | THE tool for the summary file: a bounded digest by section; the digest is cached when the analysis finished |
 
 ## media (read, default on)
 
-| tool | endpoint(s) | inputs | bounds / notes |
-|---|---|---|---|
-| `list_analysis_screenshots` | `GET /rest/analysis/{id}/archive?filenames=screenshots/*` (ZIP) | `analysis_id`, `offset`, `limit` ≤ 100 | metadata only, no image bytes |
-| `get_analysis_screenshots` | `GET /rest/analysis/{id}/archive/screenshots` (≥ 2023.4) or `archive?filenames=screenshots/*` (ZIP) | `analysis_id`, `offset`, `limit` ≤ `VMRAY_MCP_MAX_IMAGES` | MCP image content; per-file cap `VMRAY_MCP_MAX_IMAGE_BYTES`; ZIP entry count ≤ `VMRAY_MCP_MAX_ARCHIVE_ENTRIES`; total ≤ `VMRAY_MCP_MAX_ARCHIVE_BYTES` |
-| `get_analysis_file` | `GET /rest/analysis/{id}/archive/{path}` | `analysis_id`, `path` from an ALLOW LIST (`logs/summary_v2.json`, `logs/summary.json`, `additional/vti_result.json`, `additional/yara_result.json`, `logs/stix-report.xml`) | JSON as bounded excerpt; arbitrary paths refused (dropped files = malware → `downloads`) |
-| `get_sample_report` | `GET /rest/sample/{id}/report` (PDF) | `sample_id` | not inlined: an MCP resource link with size; cap `VMRAY_MCP_MAX_REPORT_BYTES` |
+| tool | kind | endpoint(s) | confidence | notes |
+|---|---|---|---|---|
+| `list_analysis_screenshots` | read | `GET /rest/analysis/{id}/archive?filenames=screenshots/*` (ZIP) | V | metadata only (index, size, time, duplicates) |
+| `get_analysis_screenshots` | read | same ZIP | V | MCP image content; ≤ `VMRAY_MCP_MAX_IMAGES` per reply, ≤ `VMRAY_MCP_MAX_IMAGE_BYTES` each, ≤ `VMRAY_MCP_MAX_IMAGE_REPLY_BYTES` together; ZIP entry and byte caps before inflating |
+| `get_analysis_file` | read | `GET /rest/analysis/{id}/archive/{path}` | V | closed allow list: `additional/vti_result.json`, `additional/yara_result.json`, `logs/stix-report.xml`; bounded excerpts; never cached |
+| `get_sample_report` | read | `GET /rest/sample/{id}/report` (PDF) | O | size + sha256 only, never inlined |
 
 ## quota (read, default on)
 
-| tool | endpoint(s) | inputs | bounds / notes |
-|---|---|---|---|
-| `get_quota` | `GET /rest/quota_info`, `GET /rest/api_key/quota`, `GET /rest/billing_info` | — | never cached; 404 per pool = "unknown, never headroom"; includes the local submission-hold state |
+| tool | kind | endpoint(s) | confidence | notes |
+|---|---|---|---|---|
+| `get_quota` | read | `GET /rest/quota_info`, `GET /rest/api_key/quota`, `GET /rest/billing_info`, `GET /rest/system_info` | O / O / V / V | never cached; an unreadable pool is "unknown", never headroom; includes the local submission hold |
 
 ## local (read, default on; this server's own DB, no VMRay call)
 
-| tool | source | inputs | bounds / notes |
-|---|---|---|---|
-| `search_local_history` | `history` table | `text?`, `sample_id?`, `sha256?`, `actor?`, `verdict?`, `since?`, `limit` ≤ 100, `before_id?` | keyset paging |
-| `get_cache_stats` | `ObjectCache.stats()` | — | |
-| `list_audit_log` | `audit` table | `actor?`, `tool?`, `outcome?`, `since?`, `limit`, `before_id?` | analysts see all rows (to decide: own rows only?) |
+| tool | kind | endpoint(s) | confidence | notes |
+|---|---|---|---|---|
+| `search_local_history` | read | `history` table | — | keyset paging (`before_id`); total capped at 10 000 (`total_is_lower_bound`) |
+| `get_cache_stats` | read | the cache, history and audit tables | — | |
+| `list_audit_log` | read | `audit` table | — | the caller's own rows (by token `sub`); members of `VMRAY_MCP_AUDIT_ADMIN_GROUP` see all |
 
 ## briefing (read, default on)
 
-| item | kind | notes |
-|---|---|---|
-| ✅ `get_documentation` | tool | topics = `docs/topics/*.md` |
-| ✅ `vmray://docs/<topic>` | resources | same text |
-| `get_skills` | tool | generated SKILLS.md from the LIVE registry of this caller: lists only enabled tools |
-| prompts `triage_hash`, `explain_verdict`, `hunt_iocs` | prompts | chain the read tools |
+| tool | kind | endpoint(s) | confidence | notes |
+|---|---|---|---|---|
+| `get_documentation` | read | `docs/topics/*.md` | — | also resources `vmray://docs/<topic>` |
+| `get_skills` | read | generated from the live registry of this caller | — | also resource `vmray://briefing/skills.md`, `GET /skills.md`, downloads (docs/mcp-skills.md) |
+
+Prompts: `triage_hash`, `explain_verdict`, `hunt_iocs`, `submit_and_follow` (the last only when submitting is on).
 
 ## submit (submit, default OFF; audited; `confirm: true`)
 
-| tool | endpoint(s) | inputs | bounds / notes |
-|---|---|---|---|
-| ✅ `submit_url` | pre-lookup `GET /rest/sample?sample_url=`, `POST /rest/sample/submit` | `url`, `max_recursive_samples?` ≤ cap, `analyzer_mode?`, `tags?` ≤ 10, `comment?` ≤ 200, `force?` | never retried; quota hold; cost estimate |
-| `submit_file` | pre-lookup by sha256, `POST /rest/sample/submit` (`sample_file`, `sample_filename_b64enc`) | `content_base64` ≤ `VMRAY_MCP_MAX_SUBMIT_FILE_BYTES`, `filename` (≤ 255, no path), `archive_password?`, `document_password?`, same options as submit_url | the chatbot supplies the bytes (base64, hard cap). **No fetch-by-URL** (SSRF). Empty file refused |
-| `submit_email` | as `submit_file` with type EML | `eml_base64` ≤ cap | MIME sniff: must parse as RFC 5322 headers |
-| `reanalyze_sample` | `POST /rest/sample/submit` with the sample's bytes is NOT available; resubmit by URL (URL samples) or `reanalyze=true` on a file submission | `sample_id`, options | re-analysis is a SUBMIT (spends quota). There is no re-analysis endpoint (research §1.8). Invalidates the sample's cache |
+| tool | kind | endpoint(s) | confidence | notes |
+|---|---|---|---|---|
+| `submit_url` | submit | pre-lookup `GET /rest/sample?sample_url=`, `POST /rest/sample/submit` | O | returns the known sample unless `reanalyze` / `force`; never retried; quota hold |
+| `submit_file` | submit | pre-lookup `GET /rest/sample/sha256/{hash}`, `POST /rest/sample/submit` (`sample_file`, `sample_filename_b64enc`) | O / V | base64 in the argument, ≤ the effective file cap (`VMRAY_MCP_MAX_SUBMIT_FILE_BYTES`, bounded by `MCP_BODY_LIMIT`); never a download URL |
+| `submit_email` | submit | as `submit_file` | O / V | must start with RFC 5322 headers; `.eml` name |
+| `reanalyze_sample` | submit | `POST /rest/sample/submit` with `reanalyze=true` (URL samples) | V | there is no re-analysis endpoint; file samples go through `submit_file` with `reanalyze: true` |
 
-Not exposed, ever: `webhook_notification` (SSRF + secret headers), `jobrule_entries`, `prescript_file`,
-`shareable=true` (default false, not settable in v1).
+Shared options: `max_recursive_samples` (default `VMRAY_MCP_DEFAULT_MAX_RECURSIVE_SAMPLES`, ≤ the cap), `max_jobs`
+(≤ 10, hard-coded), `analyzer_mode`, `tags` (≤ 10; `VMRAY_MCP_DEFAULT_TAGS` added), `comment` (≤ 200; the caller's
+username is put in front), passwords for archives/documents (file tools). Unknown fields are refused.
 
 ## tags (manage, default OFF; audited; `confirm: true`)
 
-| tool | endpoint(s) | inputs | bounds / notes |
-|---|---|---|---|
-| `add_tag` | `POST /rest/{analysis\|submission}/{id}/tag/{tag}` | `target: analysis\|submission`, `id`, `tag` (`^[A-Za-z0-9_.:-]{1,64}$`) | idempotent; tag URL-encoded |
-| `remove_tag` | `DELETE /rest/{analysis\|submission}/{id}/tag/{tag}` | same | never retried |
-
-(If `remove_tag` should count as destructive, move it to `delete` or mark it: owner decision; today it is in
-`tags`, not destructive.)
+| tool | kind | endpoint(s) | confidence | notes |
+|---|---|---|---|---|
+| `add_tag` | manage | `POST /rest/{analysis\|submission}/{id}/tag/{tag}` | V | `analysis_id` or `submission_id`; reads first, skips a no-op; refuses the server's marker tag |
+| `remove_tag` | manage | `DELETE /rest/{analysis\|submission}/{id}/tag/{tag}` | V | same; never retried |
 
 ## delete (manage, destructive, default OFF; audited; `confirm: true`)
 
-| tool | endpoint(s) | inputs | bounds / notes |
-|---|---|---|---|
-| `delete_submission` | `DELETE /rest/submission/{id}` | `submission_id` | **endpoint to be confirmed by `research/vmray-manage-endpoints.md`** (code-level confidence only; what else disappears is unknown — one live check on a throw-away submission first). Refuse unless the submission carries a tag this server set (VMRAY_MCP_DEFAULT_TAGS); never retried; invalidate the sample's cache |
-| `delete_sample`, `delete_analysis`, `cancel_job` | not seen anywhere / unverified (`DELETE /rest/job/{id}`) | — | do not build until a live check against the instance's API reference |
+| tool | kind | endpoint(s) | confidence | notes |
+|---|---|---|---|---|
+| `delete_submission` | manage | `DELETE /rest/submission/{id}` | T | only FINISHED submissions carrying this server's marker tag (`VMRAY_MCP_DEFAULT_TAGS`; none configured = refused); identity in the audit row; never retried; side effects unverified (docs/LIVE-CHECKS.md) |
 
 ## downloads (read, default OFF; audited)
 
-| tool | endpoint(s) | inputs | bounds / notes |
-|---|---|---|---|
-| `download_sample` | `GET /rest/sample/{id}/file` | `sample_id` | hands out LIVE MALWARE: needs an explicit owner decision; never inlined to the model; a password-protected ZIP resource with a byte cap |
-| `download_dropped_file` | `GET /rest/analysis/{id}/archive/{archive_path}` | `analysis_id`, `archive_path` from summary v2 `files[*]` | same; hash checked after download |
+No tools (owner decision): the group exists so that a future tool handing out sample or dropped-file bytes is off by
+default and audited.
+
+## Not built, and why
+
+| item | why |
+|---|---|
+| `download_sample` (`GET /rest/sample/{id}/file`), `download_dropped_file` (archive paths of dropped files) | hand out live malware; needs an explicit owner decision (the `downloads` group stays empty) |
+| `delete_sample`, `delete_analysis`, `cancel_job` | endpoint never seen in working code (`DELETE /rest/sample/{id}`, `/analysis/{id}`) or path unknown (`DELETE /rest/job/{id}`) |
+| `list_samples` created-time ranges (`/rest/sample/created/{a}~{b}`) | range filters on samples unverified |
+| `GET /rest/analysis/{id}/archive/screenshots` (≥ 2023.4) | reply format undocumented; the `?filenames=screenshots/*` ZIP covers it |
+| archive files outside the allow list (`report/report.pdf`, STIX 2.1 JSON, `additional/analysis.pcap`, memory dumps) | pcap / dumps are malware traffic or memory; the rest not seen in working code |
+| submit options `webhook_notification`, `shareable`, `known_malicious` / `known_benign`, `user_config`, `prescript_file`, raw `jobrule_entries` | SSRF / secret headers, data leaving to third parties, triage switches, network egress settings |
+| submit by download URL | SSRF: the server never fetches a file for the caller |

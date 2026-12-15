@@ -16,8 +16,8 @@ import { analysisWebUrl, int, submissionWebUrl } from '../../vmray/types.js';
 import { TAG_RE } from '../submit/shared.js';
 
 export const tagInput = z.strictObject({
-  target: z.enum(['analysis', 'submission']).describe('What to tag: an analysis or a submission.'),
-  id: z.number().int().positive().describe('analysis_id or submission_id (matching target).'),
+  analysis_id: z.number().int().positive().max(2 ** 53 - 1).optional().describe('The analysis to tag (give exactly one of analysis_id / submission_id).'),
+  submission_id: z.number().int().positive().max(2 ** 53 - 1).optional().describe('The submission to tag (give exactly one of analysis_id / submission_id).'),
   tag: z.string().min(1).max(64).describe('The tag: letters, digits and _ . : - (1-64 characters).'),
 });
 
@@ -36,7 +36,11 @@ export function isMarkerTag(ctx: ToolContext, tag: string): boolean {
 }
 
 export async function changeTag(ctx: ToolContext, args: TagArgs, op: 'add' | 'remove'): Promise<Record<string, unknown>> {
-  const { target, id } = args;
+  if ((args.analysis_id === undefined) === (args.submission_id === undefined)) {
+    throw new ToolError('invalid_argument', 'give exactly one of analysis_id or submission_id');
+  }
+  const target: TagTarget = args.analysis_id !== undefined ? 'analysis' : 'submission';
+  const id = (args.analysis_id ?? args.submission_id)!;
   const tag = args.tag.trim();
   if (!TAG_RE.test(tag)) throw new ToolError('invalid_argument', 'tag may contain only letters, digits and _ . : - (1-64 characters)');
   if (op === 'add' && isMarkerTag(ctx, tag)) {

@@ -5,9 +5,9 @@ import { changeTag, tagInput } from './tag-target.js';
 export const removeTag = defineTool({
   name: 'remove_tag',
   title: 'Remove a tag from an analysis or submission',
-  description: 'Remove a tag from a VMRay analysis or submission (DELETE /rest/{target}/{id}/tag/{tag}). Changes shared VMRay '
+  description: 'Remove a tag from a VMRay analysis (analysis_id) or submission (submission_id): exactly one of the two. Changes shared VMRay '
     + 'data colleagues may rely on (add_tag puts it back); costs no quota. Reads the target first; when the record shows the '
-    + 'tag is not set nothing is sent. Needs confirm: true. Returns the ids and changed: true/false.',
+    + 'tag is not set nothing is sent. Needs confirm: true. Args: analysis_id | submission_id, tag, confirm. Returns the ids and changed: true/false.',
   input: tagInput,
   group: 'tags',
   kind: 'manage',

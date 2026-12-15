@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { z } from 'zod';
-import { GROUP_NAMES, isToolGroup } from '../../src/groups.js';
+import { GROUP_NAMES } from '../../src/groups.js';
 import { defineTool, type AnyTool } from '../../src/mcp/registry.js';
 import { ALL_TOOLS } from '../../src/tools/index.js';
 import { buildSkillsDoc, REFERENCE_HEADING, splitSkillsMarkdown } from '../../src/tools/briefing/skills-doc.js';
@@ -18,38 +18,21 @@ import { modern, post, rpcBody, startHarness, type Harness } from '../helpers/ap
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ALL_ON = Object.fromEntries(GROUP_NAMES.map(g => [`VMRAY_MCP_ENABLE_${g.toUpperCase()}`, 'true']));
-const TOOL_RE = /^(get|list|search|submit|reanalyze|delete|add|remove|set|cancel|download)_[a-z0-9_]+$/;
 
-/** Every tool of docs/TOOLS-PLAN.md by planned name and group ("do not build" rows and prompt rows excluded). */
-function plannedTools(): Array<{ name: string; group: string }> {
-  const text = fs.readFileSync(path.join(ROOT, 'docs/TOOLS-PLAN.md'), 'utf8');
-  const out: Array<{ name: string; group: string }> = [];
-  let group = '';
-  for (const line of text.split('\n')) {
-    const h = /^## (\w+)/.exec(line);
-    if (h) { group = h[1]; continue; }
-    if (!line.startsWith('|') || !isToolGroup(group)) continue;
-    const cells = line.split('|').map(c => c.trim());
-    if (/do not build/i.test(line) || /^prompts?\b/i.test(cells[2] ?? '') || /^prompts?\b/i.test(cells[1] ?? '')) continue;
-    for (const m of (cells[1] ?? '').matchAll(/`([a-z_0-9]+)`/g)) if (TOOL_RE.test(m[1])) out.push({ name: m[1], group });
-  }
-  return out;
-}
-
+/** The prompts docs/TOOLS-PLAN.md names on its "Prompts:" line. */
 function plannedPrompts(): string[] {
   const text = fs.readFileSync(path.join(ROOT, 'docs/TOOLS-PLAN.md'), 'utf8');
-  const row = text.split('\n').find(l => /^\|\s*prompts\b/.test(l)) ?? '';
-  return [...row.split('|')[1].matchAll(/`([a-z_0-9]+)`/g)].map(m => m[1]);
+  const line = text.split('\n').find(l => l.startsWith('Prompts:')) ?? '';
+  return [...line.matchAll(/`([a-z_0-9]+)`/g)].map(m => m[1]);
 }
 
 describe('narrative coverage', () => {
-  it('every tool of TOOLS-PLAN has guidance by its planned name and group, and no guidance is stale', () => {
-    const planned = plannedTools();
-    expect(planned.length).toBeGreaterThan(30);
-    for (const p of planned) expect(TOOL_GUIDE[p.name] ? `${p.name}:${TOOL_GUIDE[p.name].group}` : `no guidance: ${p.name}`).toBe(`${p.name}:${p.group}`);
-    const names = new Set(planned.map(p => p.name));
-    for (const n of Object.keys(TOOL_GUIDE)) expect(names.has(n) ? n : `guidance for an unplanned tool: ${n}`).toBe(n);
-    for (const p of plannedPrompts()) expect(PROMPT_GUIDE[p] ? p : `no guidance for prompt ${p}`).toBe(p);
+  it('guidance exists for exactly the shipped tools (none stale) and for every prompt TOOLS-PLAN names', () => {
+    const names = new Set(ALL_TOOLS.map(t => t.name));
+    for (const n of Object.keys(TOOL_GUIDE)) expect(names.has(n) ? n : `guidance for a tool that is not shipped: ${n}`).toBe(n);
+    const prompts = plannedPrompts();
+    expect(prompts.length).toBeGreaterThanOrEqual(4);
+    expect(Object.keys(PROMPT_GUIDE).sort()).toEqual([...prompts].sort());
   });
 
   it('every tool in the LIVE registry has guidance in its own group', () => {

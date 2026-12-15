@@ -6,7 +6,7 @@ These tools exist only when the operator enabled the `tags` / `delete` groups. E
 is audited (with the ids acted on) and is sent once, never retried.
 
 ## Tags
-- `add_tag { target: analysis | submission, id, tag }`, `remove_tag { … }`. Tags: 1-64 letters, digits, `_ . : -`.
+- `add_tag { analysis_id | submission_id, tag }` (exactly one id), `remove_tag { … }`. Tags: 1-64 letters, digits, `_ . : -`.
 - The target is read first; when it already shows the wanted state nothing is sent (`changed: false`).
 - Tags are shared VMRay data: colleagues see them. No quota is spent.
 - The server's own marker tag (what it adds to every submission) cannot be added by hand: it decides what
