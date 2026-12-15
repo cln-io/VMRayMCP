@@ -768,6 +768,35 @@ async function runDiagnose(): Promise<void> {
     return `exit 0: ${done.join(', ')}`;
   });
 
+  await check('D9', 'CLI inspection in the container: store, cache stats / list / probe, history, version, vmray get, unknown command', () => {
+    const runs: Array<[string, string[], number, RegExp]> = [
+      ['store', ['store'], 0, /journal +wal[\s\S]*rows +cache_objects +\d+/],
+      ['cache stats', ['cache', 'stats'], 0, /cache +on · TTL/],
+      ['cache list', ['cache', 'list', '--limit', '5'], 0, /^type +object id/m],
+      ['cache probe', ['cache', 'probe', 'get_sample', JSON.stringify({ hash: SAMPLE_SHA256 })], 0, /call 2 +cache/],
+      ['history', ['history', '--limit', '5'], 0, /get_sample/],
+      ['version', ['version'], 0, /^node +v\d+/m],
+      ['vmray get', ['vmray', 'get', '/rest/system_info'], 0, /status +200 · ok/],
+      ['vmray get refused', ['vmray', 'get', '/rest/analysis/1/archive'], 1, /download/],
+      ['unknown command', ['stor'], 2, /did you mean: store/],
+    ];
+    const cacheRows = (): string => JSON.stringify((JSON.parse(exec(['cache', 'list', '--json']).out) as Array<Record<string, unknown>>).map(r => [r.type, r.object_id, r.fetched_at, r.hits]));
+    const before = cacheRows();
+    const done: string[] = [];
+    for (const [name, argv, code, want] of runs) {
+      const r = exec(argv);
+      expect(r.code === code, `${name}: exit ${r.code} (want ${code}): ${r.out.slice(-300)}`);
+      expect(want.test(r.out), `${name}: output lacks ${want}`);
+      expect(r.out.split('\n').every(l => l.length <= 120 || l.startsWith('{')), `${name}: a line over 120 columns`);
+      const leaked = secretsIn(r.out, secrets());
+      expect(leaked.length === 0, `${name} leaks ${leaked.join(', ')}`);
+      done.push(name);
+    }
+    // the probe ran on an in-memory store: the server's cache (hits included) is what it was
+    expect(cacheRows() === before, 'the CLI changed the server\'s cache');
+    return `as expected: ${done.join(', ')}`;
+  });
+
   await check('D7', 'CLI doctor exits 1 with a broken VMRay URL (--quick: malformed; full: unreachable)', () => {
     const run1 = (over: Record<string, string>, args: string[]) => cliIn(['run', '--rm', '--name', N.diagcli, '--network', N.net, '--no-healthcheck', '--read-only', '--tmpfs', '/tmp',
       '-v', `${join(WORK, 'secrets')}:/run/secrets:ro`, '-v', `${join(WORK, 'tls')}:/smoke-tls:ro`,

@@ -70,7 +70,7 @@ Run 2, with `submit`, `tags` and `delete` on and `VMRAY_MCP_DEFAULT_TAGS=vmraymc
   without a POST; the audit log has the ok / refused / error rows and none left at `attempt`.
 
 The diagnose run, a fresh container with `VMRAY_MCP_DIAGNOSE_ENABLED=true`, the diagnose token as a file under
-`/run/secrets` and `submit` on (D2-D8):
+`/run/secrets` and `submit` on (D2-D9):
 
 - the sign-in form: a wrong token 401 without a cookie; the right one 303 and a `__Host-` cookie with `HttpOnly`,
   `SameSite=Strict`, `Secure`, `Path=/`, which opens the API; the page's CSP;
@@ -80,6 +80,11 @@ The diagnose run, a fresh container with `VMRAY_MCP_DIAGNOSE_ENABLED=true`, the 
   server; after traffic (not found, refused sign-ins, an HTML page with 200, a quota refusal) `config`,
   `vmray ping`, `logs`, `logs --request <id>`, `report` and `mcp list --token-file -` answer with exit 0;
   `doctor --quick` with a malformed `VMRAY_BASE_URL` and `doctor` with an unreachable one exit 1;
+- the inspection commands in the container (D9): `store` (journal `wal`, `cache_objects` rows), `cache stats`,
+  `cache list`, `cache probe get_sample` (second call from the cache), `history`, `version`,
+  `vmray get /rest/system_info` exit 0; `vmray get` of an archive path exits 1 (looks like a download); `stor`
+  exits 2 naming `store`; every line ≤ 120 columns, no secret; the server's cache rows (hits included) are unchanged
+  afterwards (the probe uses an in-memory store);
 - summary (with the live checks), logs, events, activity, refusals, report and env answer 200 and the summary holds
   the findings the traffic should cause (`activity.not_envelope`, `vmray.submit_hold`, `oauth.refusal.expired`,
   `oauth.refusal.user_group`); no API reply, CLI output or `docker logs` line carries the API key, the self-test or
