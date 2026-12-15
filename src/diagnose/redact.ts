@@ -58,7 +58,7 @@ export function describeUrl(raw: string): UrlView | null {
   return { scheme, host_class: cls, host_tag: tag, port, path_segments: segs, text: `${scheme}://<${cls}#${tag}>:${port}${segs ? ` /…(${segs} segment${segs === 1 ? '' : 's'})` : ' /'}` };
 }
 
-// The same credential shape as the log rule: "the token audience" is text, "token=3f9a…" is not
+// The log rule's credential: any value after the keyword except a whole prose word ("the token audience")
 const BEARER = new RegExp(`\\b(bearer|api_key|token)([\\s:=]+)${CREDENTIAL_AFTER}`, 'gi');
 const JWT = /\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*/g;
 const URL_RE = /\b(https?):\/\/([^\s/"'<>?#:]+)(?::\d+)?[^\s"'<>]*/gi;

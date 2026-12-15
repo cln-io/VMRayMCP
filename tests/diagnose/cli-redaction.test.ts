@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import request from 'supertest';
 import { runCli, type CliIo } from '../../src/cli/commands.js';
+import { log } from '../../src/log.js';
 import { startHarness, testEnv, type Harness } from '../helpers/app.js';
 import { API_KEY } from '../helpers/fake-vmray.js';
 import { HOST } from '../helpers/jwks.js';
@@ -16,6 +17,11 @@ const DIAG_TOKEN = 'diag-token-0123456789abcdef0123456789';
 const SAMPLE_URL = 'https://payload-host.example.test/dropper/stage2.bin';
 const FILENAME = 'invoice-q4-planted.docm';
 const BAD_BEARER = 'PLANTED-BEARER-0123456789abcdef';
+// Short, letters-only credentials after each keyword: masked however short (fail closed)
+const SHORT_BEARER = 'qwertyuiop';
+const SHORT_API_KEY = 'asdfghjk';
+const SHORT_TOKEN = 'zxcvbnml';
+const PREFIXED = 'audienceXYZsecret';
 
 let dir: string;
 let h: Harness;
@@ -47,6 +53,8 @@ beforeAll(async () => {
   await h.callTool(bearer, 'get_sample_by_url', { url: SAMPLE_URL });
   await h.callTool(bearer, 'search_local_history', { text: FILENAME });
   await request(h.url).post('/mcp').set('Host', HOST).set('Authorization', `Bearer ${BAD_BEARER}`).set('Content-Type', 'application/json').send('{}');
+  // a warn line that carries credentials in a message and a field (persisted as an event, kept in the ring)
+  log.vmray.warn(`planted: Authorization Bearer ${SHORT_BEARER}`, { detail: `api_key ${SHORT_API_KEY} token=${SHORT_TOKEN} token ${PREFIXED}` });
 });
 
 afterAll(async () => {
@@ -54,7 +62,7 @@ afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const PLANTED = (): string[] => [API_KEY, bearer, bearer.split('.')[1], bearer.split('.')[2], SAMPLE_URL, 'payload-host', FILENAME, BAD_BEARER, DIAG_TOKEN];
+const PLANTED = (): string[] => [API_KEY, bearer, bearer.split('.')[1], bearer.split('.')[2], SAMPLE_URL, 'payload-host', FILENAME, BAD_BEARER, DIAG_TOKEN, SHORT_BEARER, SHORT_API_KEY, SHORT_TOKEN, PREFIXED];
 
 function expectClean(label: string, text: string): void {
   for (const p of PLANTED()) expect(`${label}: ${text.includes(p) ? `LEAKS ${p.slice(0, 12)}…` : 'clean'}`).toBe(`${label}: clean`);
@@ -76,6 +84,10 @@ describe('redaction', () => {
     // the refusals did get recorded (so "clean" means redacted, not empty)
     const ref = await request(h.url).get('/diagnose/api/refusals').set(auth);
     expect(ref.body.by_code.length).toBeGreaterThan(0);
+    // the planted credential line is there, masked
+    const logs = await request(h.url).get('/diagnose/api/logs?q=planted').set(auth);
+    expect(logs.text).toMatch(/planted: Authorization Bearer <redacted>/);
+    expect(logs.text).toMatch(/api_key <redacted> token=<redacted> token <redacted>/);
   });
 
   test('no CLI command output carries a planted value (local and remote)', async () => {
@@ -90,6 +102,9 @@ describe('redaction', () => {
       const r = await cli(argv, { readStdin: async () => bearer });
       expect([argv.join(' '), r.code === 2]).toEqual([argv.join(' '), false]);
       expectClean(argv.join(' '), r.out);
+    }
+    for (const argv of [['logs', '--q', 'planted', '--json'], ['logs', '--url', h.url, '--q', 'planted']]) {
+      expect((await cli(argv)).out).toMatch(/Bearer (<redacted>|\*\*\*)/);
     }
   });
 });

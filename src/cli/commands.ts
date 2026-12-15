@@ -16,7 +16,8 @@ import { readConfig, type Config } from '../config.js';
 import { activityData, recentAudit } from '../diagnose/activity.js';
 import { checkConfig, envTable } from '../diagnose/config-check.js';
 import { EventStore, EVENT_TYPES, type DiagEvent, type EventQuery, type EventType } from '../diagnose/events.js';
-import { buildReport } from '../diagnose/report.js';
+import { scrubText } from '../diagnose/redact.js';
+import { buildReport, reportSecrets } from '../diagnose/report.js';
 import { runDiagnosis, type DiagnosisResult } from '../diagnose/run.js';
 import { explainToken, type TokenExplanation } from '../diagnose/token-explain.js';
 import { worst, type Finding } from '../diagnose/types.js';
@@ -488,6 +489,12 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     io.write(`${(e as Error).message}\n\n${USAGE}`);
     return 2;
   }
+  // Every line the CLI prints passes the page's redaction (configured secrets by value, any value after
+  // bearer / api_key / token, JWTs), whatever command produced it: log text can carry what a logger missed
+  let secrets: string[] = [];
+  try { secrets = reportSecrets(readConfig(io.env)); } catch { /* no usable configuration: the shape rules still apply */ }
+  const rawWrite = io.write;
+  io = { ...io, write: t => rawWrite(scrubText(t, { secrets })) };
   const json = has(a, 'json');
   if (!json) o.color = io.color && !has(a, 'no-color');
   const name = a.cmd[0];

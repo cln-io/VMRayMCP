@@ -202,19 +202,30 @@ describe('token explainer', () => {
   });
 });
 
-describe('masking keeps prose, removes credentials', () => {
+describe('masking: every credential masked, only whole prose words kept', () => {
   test.each([
     ['no bearer token', 'no bearer token'],
-    ['VMRay quota refusal (api_key pool)', 'VMRay quota refusal (api_key pool)'],
+    ['VMRay quota refusal (api_key pool); retry', 'VMRay quota refusal (api_key pool); retry'],
     ['Authorization: Bearer abcdefghijklmnopqrstuvwxyz0', 'Authorization: Bearer ***'],
-    ['api_key 0123abcd', 'api_key ***'],
+    ['Bearer abcdefghijkl', 'Bearer ***'],
+    ['api_key qwerty', 'api_key ***'],
+    ['Bearer x', 'Bearer ***'],
+    ['Bearer tokenXYZsecret', 'Bearer ***'],
+    ['api_key pool.abc', 'api_key ***'],
   ])('log: %s', (text, want) => { expect(safe(text)).toBe(want); });
   test.each([
     ['the token audience is not MCP_AUDIENCE', 'the token audience is not MCP_AUDIENCE'],
-    ['fails one token refresh after connecting', 'fails one token refresh after connecting'],
+    ['fails one token lifetime after connecting', 'fails one token lifetime after connecting'],
+    ['the client must refresh the token.', 'the client must refresh the token.'],
+    ['token refresh', 'token refresh'],
+    ['no bearer token', 'no bearer token'],
     ['token=3f9a0b1c2d4e', 'token=<redacted>'],
-    ['Bearer abcdefghijklmnopqrstuvwxyz', 'Bearer <redacted>'],
-  ])('page: %s', (text, want) => { expect(scrubText(text)).toBe(want); });
+    ['token=abcdefghijkl', 'token=<redacted>'],
+    ['token: qwerty', 'token: <redacted>'],
+    ['token audienceXYZsecret', 'token <redacted>'],
+    ['api_key abcdef', 'api_key <redacted>'],
+    ['Bearer abcdefghijkl', 'Bearer <redacted>'],
+  ])('page / report / CLI: %s', (text, want) => { expect(scrubText(text)).toBe(want); });
 });
 
 describe('refusal codes', () => {

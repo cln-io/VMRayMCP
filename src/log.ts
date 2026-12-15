@@ -96,9 +96,25 @@ export const log = {
 
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]+/g;
-/** A credential after `Bearer` / `api_key`: 20+ credential characters, or 8+ with a digit. Plain words stay: the fixed
- * texts "no bearer token" (whose wording the refusal classifier reads) and "api_key pool" are not credentials. */
-export const CREDENTIAL_AFTER = '(?:[A-Za-z0-9._~+/=-]{20,}|(?=[A-Za-z0-9._~+/=-]*\\d)[A-Za-z0-9._~+/=-]{8,})';
+/** Credential characters (base64url, base64, JWT, hex, API keys). */
+const CRED_CHAR = '[A-Za-z0-9._~+/=-]';
+/**
+ * The fixed words the server's own prose puts right after `bearer` / `api_key` / `token` ("no bearer token",
+ * "api_key pool", "the token audience", "token refresh", …). Only a WHOLE word from this list is left readable;
+ * every other value after the keyword is masked, however short (fail closed). A credential that merely starts
+ * with a listed word ("audienceXYZ…") is masked: after the word, the run may hold only punctuation ("token.").
+ */
+export const PROSE_AFTER_KEYWORD: readonly string[] = [
+  'a', 'access', 'after', 'against', 'algorithm', 'algorithms', 'an', 'and', 'as', 'at', 'audience', 'be', 'can',
+  'cannot', 'carries', 'check', 'checks', 'clock', 'could', 'did', 'does', 'encryption', 'endpoints', 'expired',
+  'explain', 'explained', 'explainer', 'failed', 'file', 'for', 'form', 'from', 'given', 'has', 'have', 'header',
+  'in', 'instead', 'into', 'is', 'keys', 'lacks', 'lifetime', 'must', 'never', 'not', 'of', 'on', 'only', 'or',
+  'pass', 'passes', 'pool', 'realm', 'refresh', 'refused', 'rejected', 'resource_metadata', 'shape', 'string',
+  'sub', 'subject', 'that', 'the', 'to', 'token', 'validity', 'values', 'was', 'whose', 'will', 'with', 'without',
+  'would',
+];
+/** Any non-empty run of credential characters that is not exactly one of the prose words. */
+export const CREDENTIAL_AFTER = `(?!(?:${PROSE_AFTER_KEYWORD.join('|')})(?!${CRED_CHAR}*[A-Za-z0-9]))${CRED_CHAR}+`;
 const BEARER = new RegExp(`\\b(bearer|api_key)\\s+${CREDENTIAL_AFTER}`, 'gi');
 
 /** One printable token of at most `max` characters; credentials after `Bearer` / `api_key` are masked. */
