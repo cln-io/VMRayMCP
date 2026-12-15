@@ -21,6 +21,7 @@ import { VmrayError } from './vmray/errors.js';
 import { log } from './log.js';
 import { GROUP_NAMES, TOOL_GROUPS } from './groups.js';
 import type { FeatureConfig } from './config.js';
+import { selftestDiagnosis } from './diagnose/selftest-hook.js';
 
 /** Enabled / disabled tool groups (startup line, /healthz, self-test). */
 export function groupReport(f: FeatureConfig): { groups_enabled: string[]; groups_disabled: string[] } {
@@ -154,6 +155,6 @@ export function selftestHandler(deps: ServerDeps): (req: Request, res: Response)
     }
     const result = await runSelftest(deps);
     log.app.info('self-test run', { ok: result.ok, failed: result.checks.filter(c => !c.ok).map(c => c.name) });
-    res.status(result.ok ? 200 : 503).json(result);
+    res.status(result.ok ? 200 : 503).json({ ...result, diagnosis: await selftestDiagnosis(deps) }); // local diagnosis areas (src/diagnose/)
   };
 }

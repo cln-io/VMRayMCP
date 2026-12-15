@@ -5,6 +5,8 @@
  *   cache_objects  finished VMRay objects (src/cache/cache.ts: the cacheability rule lives there)
  *   history        what was fetched / submitted / changed through this server (src/cache/history.ts)
  *   audit          one row per call of a non-read / audited tool, written BEFORE the upstream call (src/cache/audit.ts)
+ *   diag_events    diagnostics events: tool calls, VMRay calls, auth refusals, warnings (src/diagnose/events.ts;
+ *                  bounded by VMRAY_MCP_EVENTS_MAX_ROWS / VMRAY_MCP_EVENTS_RETENTION_DAYS)
  *
  * Schema changes: bump SCHEMA_VERSION and add a NEW numbered step to MIGRATIONS.
  * Migration 1 was edited in place while nothing was released (the audit `tool_group` column; the history / audit
@@ -15,7 +17,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 const MIGRATIONS: Record<number, string> = {
   1: `
@@ -71,6 +73,32 @@ const MIGRATIONS: Record<number, string> = {
     CREATE INDEX IF NOT EXISTS audit_actor ON audit(actor, id);
     CREATE INDEX IF NOT EXISTS audit_actor_sub ON audit(actor_sub, id);
     CREATE INDEX IF NOT EXISTS audit_tool ON audit(tool, id);
+  `,
+  2: `
+    CREATE TABLE IF NOT EXISTS diag_events (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      at          TEXT NOT NULL,
+      type        TEXT NOT NULL,
+      level       TEXT NOT NULL,
+      request_id  TEXT,
+      tool        TEXT,
+      tool_group  TEXT,
+      actor       TEXT,
+      actor_sub   TEXT,
+      outcome     TEXT,
+      code        TEXT,
+      status      INTEGER,
+      ms          INTEGER,
+      bytes       INTEGER,
+      endpoint    TEXT,
+      source      TEXT,
+      msg         TEXT,
+      detail      TEXT
+    );
+    CREATE INDEX IF NOT EXISTS diag_events_at ON diag_events(at);
+    CREATE INDEX IF NOT EXISTS diag_events_type ON diag_events(type, id);
+    CREATE INDEX IF NOT EXISTS diag_events_request ON diag_events(request_id);
+    CREATE INDEX IF NOT EXISTS diag_events_tool ON diag_events(tool, id);
   `,
 };
 

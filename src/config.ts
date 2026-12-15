@@ -11,6 +11,7 @@ import { enableVar, GROUP_NAMES, scopeVar, TOOL_GROUPS, userGroupVar, type ToolG
 import { unknownServerVars } from './env-vars.js';
 import { getOAuthProtectedResourceMetadataUrl } from '@modelcontextprotocol/server';
 import { readSecret } from './secrets.js';
+import { readDiagnoseConfig, type DiagnoseConfig } from './diagnose/settings.js';
 
 /** Asymmetric JWS algorithms only: HS* (signed with a shared secret) and `none` are never accepted. */
 export const ASYMMETRIC_ALGS = ['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512', 'ES256', 'ES384', 'ES512', 'EdDSA'] as const;
@@ -119,6 +120,8 @@ export interface Config {
   cache: CacheConfig;
   /** Bearer token for GET /selftest; empty = the endpoint answers 404. */
   selftestToken: string;
+  /** The /diagnose page, API and events table (src/diagnose/settings.ts). */
+  diagnose: DiagnoseConfig;
 }
 
 const list = (v: string | undefined): string[] => (v ?? '').split(',').map(s => s.trim()).filter(Boolean);
@@ -344,5 +347,6 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     features,
     cache,
     selftestToken: selftest.value,
+    diagnose: readDiagnoseConfig(env, errors),
   };
 }

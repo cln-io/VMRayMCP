@@ -23,6 +23,7 @@ import type { VmrayConfig } from '../config.js';
 import { log } from '../log.js';
 import { parseRetryAfter, quotaPhrase } from './classify.js';
 import { VmrayError } from './errors.js';
+import { noteAttempt, noteBody, observeUpstream } from '../diagnose/upstream-tap.js';
 
 export type DataShape = 'object' | 'array' | 'object_or_array';
 
@@ -221,10 +222,11 @@ export class VmrayClient {
     return {
       baseUrl: this.cfg.baseUrl,
       timeoutMs: this.cfg.timeoutMs,
-      getJson: (path, shape, opts) => this.getJson(path, shape, signal, opts),
-      postForm: (path, form, opts) => this.postForm(path, form, signal, opts),
-      getBinary: (path, opts) => this.getBinary(path, signal, opts),
-      mutate: (method, path, opts) => this.mutate(method, path, signal, opts),
+      // observeUpstream: one diagnostics event per call (endpoint template, status, ms, bytes, outcome kind)
+      getJson: (path, shape, opts) => observeUpstream('GET', opts?.endpoint ?? endpointLabel('GET', path), () => this.getJson(path, shape, signal, opts)),
+      postForm: (path, form, opts) => observeUpstream('POST', opts?.endpoint ?? endpointLabel('POST', path), () => this.postForm(path, form, signal, opts)),
+      getBinary: (path, opts) => observeUpstream('GET', opts.endpoint ?? endpointLabel('GET', path), () => this.getBinary(path, signal, opts)),
+      mutate: (method, path, opts) => observeUpstream(method, opts?.endpoint ?? endpointLabel(method, path), () => this.mutate(method, path, signal, opts)),
     };
   }
 
@@ -311,6 +313,7 @@ export class VmrayClient {
     if (outer.aborted) throw new VmrayError('aborted', 'the tool call was cancelled before the request was sent', { endpoint });
     const budget = AbortSignal.timeout(opts.timeoutMs ?? this.cfg.timeoutMs);
     const signal = AbortSignal.any([outer, budget]);
+    noteAttempt();
     const headers: Record<string, string> = { Authorization: `api_key ${this.cfg.apiKey}`, Accept: accept };
     if (this.cfg.userAgent) headers['User-Agent'] = this.cfg.userAgent;
     const aborted = (cause: unknown): VmrayError => (outer.aborted
@@ -338,6 +341,7 @@ export class VmrayClient {
           throw new VmrayError('too_large', `reply declares ${declared} bytes, over the ${maxBytes} byte cap`, { endpoint });
         }
         const bytes = await readCapped(res.body as ReadableStream<Uint8Array> | null, maxBytes, endpoint);
+        noteBody(res.status, bytes.length);
         return { bytes, contentType, fetchedAt };
       }
       // Non-2xx: read a small part for classification, never the whole thing

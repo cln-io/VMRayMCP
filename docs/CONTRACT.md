@@ -269,6 +269,12 @@ unauthenticated caller learns nothing about the configuration). Retired names an
 | `VMRAY_MCP_AUDIT_ADMIN_GROUP` | — | identity-provider group whose members see every caller's rows in list_audit_log (unset = each caller sees only their own) |
 | `VMRAY_MCP_RETENTION_DAYS` | `180` | history / audit rows kept (0 = forever) |
 | `VMRAY_MCP_SELFTEST_TOKEN` | — | bearer token for GET /selftest (unset = endpoint off; >= 24 chars) (secret: docker-secret file supported) |
+| `VMRAY_MCP_DIAGNOSE_ENABLED` | `false` | the /diagnose troubleshooting page and its JSON API (off = every /diagnose path answers 404); on needs VMRAY_MCP_DIAGNOSE_TOKEN or VMRAY_MCP_DIAGNOSE_USER_GROUP |
+| `VMRAY_MCP_DIAGNOSE_TOKEN` | — | dedicated token for /diagnose (Bearer header, or the login form of the page; >= 32 chars) (secret: docker-secret file supported) |
+| `VMRAY_MCP_DIAGNOSE_USER_GROUP` | — | identity-provider group whose MCP access tokens also open /diagnose (Bearer header) |
+| `VMRAY_MCP_EVENTS_MAX_ROWS` | `20000` | diagnostics events (tool calls, VMRay calls, auth refusals, warnings) kept in the DB (0 = in memory only) |
+| `VMRAY_MCP_EVENTS_RETENTION_DAYS` | `14` | diagnostics events older than this are pruned |
+| `NO_COLOR` | — | diagnose CLI only: any value turns colour off (colour is used only on a terminal anyway) |
 | `VMRAY_MCP_VERSION` | — | build info (set by the image build) |
 | `VMRAY_MCP_GIT_SHA` | — | build info (set by the image build) |
 | `VMRAY_MCP_BUILD_DATE` | — | build info (set by the image build) |

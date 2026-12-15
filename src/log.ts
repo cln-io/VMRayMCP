@@ -12,7 +12,7 @@
 import crypto from 'node:crypto';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
-export type LogChannel = 'app' | 'mcp' | 'tool' | 'vmray' | 'audit' | 'cache' | 'auth';
+export type LogChannel = 'app' | 'mcp' | 'tool' | 'vmray' | 'audit' | 'cache' | 'auth' | 'diagnose';
 
 const ORDER: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 40 };
 
@@ -45,6 +45,19 @@ export function setLogLevel(level: LogLevel): void {
   minLevel = level;
 }
 
+/** Extra observers of every emitted line (src/diagnose: ring buffer, events table); a throwing tap is ignored. */
+const taps = new Set<LogSink>();
+export function addLogTap(tap: LogSink): () => void {
+  taps.add(tap);
+  return () => { taps.delete(tap); };
+}
+
+/** Fields of the current request added to every line (src/diagnose/context.ts: `request_id`). */
+let contextFields: (() => Record<string, unknown> | undefined) | null = null;
+export function setLogContext(fn: (() => Record<string, unknown> | undefined) | null): void {
+  contextFields = fn;
+}
+
 export interface Logger {
   debug(msg: string, fields?: Record<string, unknown>): void;
   info(msg: string, fields?: Record<string, unknown>): void;
@@ -55,7 +68,9 @@ export interface Logger {
 
 function emit(level: LogLevel, ch: LogChannel, msg: string, base: Record<string, unknown>, fields?: Record<string, unknown>): void {
   if (ORDER[level] < ORDER[minLevel]) return;
-  sink({ t: new Date().toISOString(), level, ch, msg, ...base, ...(fields ?? {}) });
+  const rec: LogRecord = { t: new Date().toISOString(), level, ch, msg, ...(contextFields?.() ?? {}), ...base, ...(fields ?? {}) };
+  sink(rec);
+  for (const tap of taps) { try { tap(rec); } catch { /* a diagnostics tap never breaks logging */ } }
 }
 
 export function logger(ch: LogChannel, base: Record<string, unknown> = {}): Logger {
@@ -76,6 +91,7 @@ export const log = {
   audit: logger('audit'),
   cache: logger('cache'),
   auth: logger('auth'),
+  diagnose: logger('diagnose'),
 };
 
 // eslint-disable-next-line no-control-regex

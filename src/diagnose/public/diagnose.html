@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>vmray-mcp · diagnose</title>
+<link rel="stylesheet" href="/diagnose/assets/diagnose.css">
+<script src="/diagnose/assets/diagnose.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">vmray-mcp <span class="muted">diagnose</span></div>
+  <div id="verdict" class="pill sev-info">loading…</div>
+  <div id="meta" class="meta"></div>
+  <div class="actions">
+    <button type="button" id="run-live" title="Runs every check, including the read-only VMRay and provider calls">Run live checks</button>
+    <button type="button" id="copy-report" title="A redacted text bundle for pasting into a chat or ticket">Copy paste-safe report</button>
+    <a class="button" id="download-report" href="/diagnose/api/report?download=1">Download report</a>
+    <form method="post" action="/diagnose/logout" class="inline"><button type="submit" class="quiet">Sign out</button></form>
+  </div>
+</header>
+
+<nav class="tabs" aria-label="Sections">
+  <a href="#overview">Overview</a>
+  <a href="#logs">Logs</a>
+  <a href="#calls">Tool calls</a>
+  <a href="#upstream">VMRay calls</a>
+  <a href="#auth">Auth refusals</a>
+  <a href="#token">Token explainer</a>
+  <a href="#env">Environment</a>
+</nav>
+
+<main>
+  <section id="tab-overview" class="tab">
+    <p class="muted" id="overview-note">Quick checks first (no network); live checks follow.</p>
+    <div id="cards" class="cards"></div>
+  </section>
+
+  <section id="tab-logs" class="tab" hidden>
+    <form id="log-filters" class="filters" autocomplete="off">
+      <label>Level <select name="level"><option value="">all</option><option>debug</option><option>info</option><option>warn</option><option>error</option></select></label>
+      <label>Component <select name="component"><option value="">all</option><option>app</option><option>mcp</option><option>tool</option><option>vmray</option><option>audit</option><option>cache</option><option>auth</option><option>diagnose</option></select></label>
+      <label>Tool <input name="tool" size="18" spellcheck="false"></label>
+      <label>Caller <input name="caller" size="12" spellcheck="false"></label>
+      <label>Outcome <select name="outcome"><option value="">all</option><option>ok</option><option>error</option><option>refused</option></select></label>
+      <label>Request id <input name="request" size="17" spellcheck="false"></label>
+      <label>Since <select name="since"><option value="">all</option><option value="5m">5 min</option><option value="15m">15 min</option><option value="1h">1 h</option><option value="6h">6 h</option><option value="1d">1 day</option></select></label>
+      <label class="grow">Text <input name="q" spellcheck="false"></label>
+      <button type="submit">Apply</button>
+      <button type="button" id="log-clear" class="quiet">Clear</button>
+    </form>
+    <div class="toolbar">
+      <label class="check"><input type="checkbox" id="log-follow" checked> Follow</label>
+      <button type="button" id="log-pause" class="quiet">Pause</button>
+      <button type="button" id="log-copy" class="quiet">Copy as text</button>
+      <button type="button" id="log-download" class="quiet">Download</button>
+      <span id="log-status" class="muted"></span>
+    </div>
+    <div id="log-list" class="log" role="log" aria-live="off"></div>
+  </section>
+
+  <section id="tab-calls" class="tab" hidden>
+    <h2>Per tool <span class="muted" id="calls-window"></span></h2>
+    <div class="scroll"><table id="tool-stats"></table></div>
+    <h2>Recent tool calls</h2>
+    <div class="scroll"><table id="calls-table"></table></div>
+    <h2>Slowest calls</h2>
+    <div class="scroll"><table id="slow-table"></table></div>
+    <h2>Audit rows (submit / manage / audited groups)</h2>
+    <div class="scroll"><table id="audit-table"></table></div>
+  </section>
+
+  <section id="tab-upstream" class="tab" hidden>
+    <h2>Per VMRay endpoint</h2>
+    <div class="scroll"><table id="endpoint-stats"></table></div>
+    <h2>Recent VMRay calls</h2>
+    <div class="scroll"><table id="upstream-table"></table></div>
+  </section>
+
+  <section id="tab-auth" class="tab" hidden>
+    <h2>Refusals by reason <span class="muted" id="auth-window"></span></h2>
+    <div class="scroll"><table id="refusal-codes"></table></div>
+    <h2>Recent refusals</h2>
+    <div class="scroll"><table id="refusal-table"></table></div>
+  </section>
+
+  <section id="tab-token" class="tab" hidden>
+    <p>Paste an access token to see how this server judges it. The token is sent to this server only, never stored or logged.</p>
+    <form id="token-form" class="token-form" autocomplete="off">
+      <textarea id="token-input" rows="5" spellcheck="false" placeholder="eyJ… (with or without &quot;Bearer &quot;)"></textarea>
+      <div class="toolbar">
+        <label class="check"><input type="checkbox" id="token-verify" checked> Also run the real check chain (signature against the JWKS)</label>
+        <button type="submit">Explain</button>
+        <button type="button" id="token-clear" class="quiet">Clear</button>
+      </div>
+    </form>
+    <div id="token-result"></div>
+  </section>
+
+  <section id="tab-env" class="tab" hidden>
+    <p class="muted">Names and states only: never a value. URLs show the scheme, a host class and a 6-hex fingerprint of the host.</p>
+    <div class="scroll"><table id="env-table"></table></div>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" hidden></div>
+<dialog id="report-dialog">
+  <p>The browser did not allow copying. Select the text below and copy it.</p>
+  <textarea id="report-text" rows="20" readonly></textarea>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+</body>
+</html>
