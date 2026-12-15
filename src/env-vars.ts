@@ -25,7 +25,7 @@ export const ENV_VARS: readonly EnvVar[] = [
   { name: 'MCP_USER_GROUP', default: '', meaning: 'identity-provider group required for any access' },
   { name: 'MCP_ALLOWED_HOSTS', default: '', meaning: 'extra Host names (the resource host is always allowed)' },
   { name: 'MCP_ALLOWED_ORIGINS', default: '', meaning: 'allowed browser Origins' },
-  { name: 'MCP_BODY_LIMIT', default: '512kb', meaning: 'request body limit' },
+  { name: 'MCP_BODY_LIMIT', default: 'auto', meaning: 'request body limit, read only after the token check (e.g. 6mb; max 16mb). auto = 512kb, or with the submit group on just enough for a VMRAY_MCP_MAX_SUBMIT_FILE_BYTES file as base64 + 64 KiB (5 657 944 bytes with the defaults). A set limit too small for the file cap logs a startup warning with the effective cap' },
   { name: 'MCP_RATE_LIMIT_PER_MIN', default: '120', meaning: 'requests per user per minute (0 = off)' },
   { name: 'MCP_TOOL_TIMEOUT_MS', default: '45000', meaning: 'time limit of one tool call' },
   { name: 'MCP_REPLY_BUDGET_BYTES', default: '25000', meaning: 'byte budget of one JSON reply' },

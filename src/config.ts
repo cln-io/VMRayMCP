@@ -182,6 +182,22 @@ export function parseByteSize(v: string): number | null {
 
 const MiB = 1024 * 1024;
 
+/** Room in a request body for everything around a submitted file's base64 (JSON-RPC envelope, file name, options). */
+export const BODY_OVERHEAD_BYTES = 64 * 1024;
+/** Default MCP_BODY_LIMIT when the submit group is off. */
+export const SMALL_BODY_LIMIT_BYTES = 512 * 1024;
+const MAX_BODY_LIMIT_BYTES = 16 * MiB;
+
+/** The body size that carries a file of `fileBytes` as base64 plus the overhead. */
+export function bodyBytesFor(fileBytes: number): number {
+  return 4 * Math.ceil(fileBytes / 3) + BODY_OVERHEAD_BYTES;
+}
+
+/** The largest file whose base64 (plus the overhead) fits a body of `bodyBytes`. */
+export function fileBytesFor(bodyBytes: number): number {
+  return Math.max(0, Math.floor((bodyBytes - BODY_OVERHEAD_BYTES) / 4) * 3);
+}
+
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -199,10 +215,13 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const allowedAlgs = algs.length ? algs : [...DEFAULT_ALGS];
   const bad = allowedAlgs.filter(a => !(ASYMMETRIC_ALGS as readonly string[]).includes(a));
   if (bad.length) errors.push(`MCP_ALLOWED_ALGS has ${bad.join(', ')}: only asymmetric algorithms are allowed (${ASYMMETRIC_ALGS.join(', ')})`);
-  const bodyLimit = (env.MCP_BODY_LIMIT ?? '').trim().toLowerCase() || '512kb';
-  const bodyLimitBytes = parseByteSize(bodyLimit);
-  if (bodyLimitBytes === null || bodyLimitBytes < 1024 || bodyLimitBytes > 16 * MiB) {
-    errors.push(`MCP_BODY_LIMIT="${bodyLimit}" is not a size between 1kb and 16mb`);
+  // MCP_BODY_LIMIT: explicit, or `auto` (unset) = 512kb, or with the submit group on just enough for the largest
+  // submittable file as base64 (decided below, once the feature settings are read). Parsed only after the token check.
+  const bodyLimitRaw = (env.MCP_BODY_LIMIT ?? '').trim().toLowerCase();
+  const bodyLimitAuto = bodyLimitRaw === '' || bodyLimitRaw === 'auto';
+  const bodyLimitSet = bodyLimitAuto ? null : parseByteSize(bodyLimitRaw);
+  if (!bodyLimitAuto && (bodyLimitSet === null || bodyLimitSet < 1024 || bodyLimitSet > MAX_BODY_LIMIT_BYTES)) {
+    errors.push(`MCP_BODY_LIMIT="${bodyLimitRaw}" is not a size between 1kb and 16mb (or auto)`);
   }
   if (jwks && jwks.protocol === 'http:' && !LOOPBACK.has(jwks.hostname)) {
     errors.push('MCP_JWKS_URL must be https (whoever can alter the key list can mint accepted tokens)');
@@ -226,8 +245,8 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     allowedOrigins,
     allowedHosts: list(env.MCP_ALLOWED_HOSTS).map(h => h.toLowerCase()),
     rateLimitPerMin: intSetting(env, 'MCP_RATE_LIMIT_PER_MIN', 120, 0, 100_000, errors),
-    bodyLimit,
-    bodyLimitBytes: bodyLimitBytes ?? 512 * 1024,
+    bodyLimit: bodyLimitAuto ? 'auto' : bodyLimitRaw,
+    bodyLimitBytes: bodyLimitSet ?? SMALL_BODY_LIMIT_BYTES,
     toolTimeoutMs: intSetting(env, 'MCP_TOOL_TIMEOUT_MS', 45_000, 1_000, 600_000, errors),
     replyBudgetBytes: intSetting(env, 'MCP_REPLY_BUDGET_BYTES', 25_000, 4_000, 1_000_000, errors),
     resourceMetadataUrl: resource ? getOAuthProtectedResourceMetadataUrl(new URL(resourceUrl)) : '',
@@ -291,6 +310,19 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxReportBytes: intSetting(env, 'VMRAY_MCP_MAX_REPORT_BYTES', 32 * MiB, MiB, 512 * MiB, errors),
     auditAdminGroup: (env.VMRAY_MCP_AUDIT_ADMIN_GROUP ?? '').trim(),
   };
+
+  // ---- request body limit vs. the largest submittable file
+  if (features.groups.submit.enabled) {
+    if (bodyLimitAuto) {
+      mcp.bodyLimitBytes = Math.min(MAX_BODY_LIMIT_BYTES, Math.max(SMALL_BODY_LIMIT_BYTES, bodyBytesFor(features.maxSubmitFileBytes)));
+      mcp.bodyLimit = `auto (${mcp.bodyLimitBytes} bytes)`;
+    }
+    const carried = fileBytesFor(mcp.bodyLimitBytes);
+    if (carried < features.maxSubmitFileBytes) {
+      warnings.push(`MCP_BODY_LIMIT (${mcp.bodyLimitBytes} bytes) cannot carry a VMRAY_MCP_MAX_SUBMIT_FILE_BYTES (${features.maxSubmitFileBytes} bytes) file as base64: `
+        + `the effective submit file cap is ${carried} bytes (raise MCP_BODY_LIMIT to at least ${bodyBytesFor(features.maxSubmitFileBytes)} bytes, or lower the file cap)`);
+    }
+  }
 
   // ---- local cache DB
   const cache: CacheConfig = {

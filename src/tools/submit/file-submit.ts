@@ -5,6 +5,7 @@
  * asks for re-analysis explicitly (`reanalyze: true`).
  */
 import { createHash } from 'node:crypto';
+import { fileBytesFor } from '../../config.js';
 import { ToolError } from '../../mcp/errors.js';
 import type { ToolContext } from '../../mcp/registry.js';
 import { EMPTY_DIGESTS } from '../../vmray/hashes.js';
@@ -26,8 +27,7 @@ const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
  * body (MCP_BODY_LIMIT) as base64, so the limit the model is told is the one that actually applies.
  */
 export function effectiveFileCap(ctx: ToolContext): number {
-  const byBody = Math.floor(((ctx.config.mcp.bodyLimitBytes - 4096) * 3) / 4);
-  return Math.max(1, Math.min(ctx.config.features.maxSubmitFileBytes, byBody));
+  return Math.max(1, Math.min(ctx.config.features.maxSubmitFileBytes, fileBytesFor(ctx.config.mcp.bodyLimitBytes)));
 }
 
 /** Strict standard base64 (whitespace/line breaks allowed) → bytes, with the size checked BEFORE decoding. */

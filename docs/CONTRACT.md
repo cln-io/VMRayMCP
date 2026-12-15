@@ -228,7 +228,7 @@ Generated from `src/env-vars.ts` (the only list; `src/config.ts` reads exactly t
 | `MCP_USER_GROUP` | — | identity-provider group required for any access |
 | `MCP_ALLOWED_HOSTS` | — | extra Host names (the resource host is always allowed) |
 | `MCP_ALLOWED_ORIGINS` | — | allowed browser Origins |
-| `MCP_BODY_LIMIT` | `512kb` | request body limit |
+| `MCP_BODY_LIMIT` | `auto` | request body limit, read only after the token check (e.g. 6mb; max 16mb). auto = 512kb, or with the submit group on just enough for a VMRAY_MCP_MAX_SUBMIT_FILE_BYTES file as base64 + 64 KiB (5 657 944 bytes with the defaults). A set limit too small for the file cap logs a startup warning with the effective cap |
 | `MCP_RATE_LIMIT_PER_MIN` | `120` | requests per user per minute (0 = off) |
 | `MCP_TOOL_TIMEOUT_MS` | `45000` | time limit of one tool call |
 | `MCP_REPLY_BUDGET_BYTES` | `25000` | byte budget of one JSON reply |
