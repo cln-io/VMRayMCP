@@ -85,8 +85,8 @@ history, version: read-only SQL, never ObjectCache.get which bumps hits / delete
 on an in-memory store + read groups only like live-check; live-check in process; vmray get: GET, /rest/ only, no
 download-looking segment, audit line on the `audit` log channel — the DB stays read-only); (4) tests
 tests/diagnose/cli-inspect.test.ts (+ read-only proof); (5) docs; (6) smoke.
-Status: DONE. Commits: dd7bb64 (commands + tests), 5107bcb (docs), cac770e (smoke D9). Checks: typecheck, lint (0),
-591 tests, build green. Not run: `npm run smoke` (Docker; D9 is new and unproven in a container) and `npm run test:e2e`
+Status: DONE. Commits: dd7bb64 (commands + tests), 5107bcb (docs), cac770e (smoke D9), be09a8a (terminal-escape fix). Checks: typecheck, lint (0),
+592 tests, build green. Not run: `npm run smoke` (Docker; D9 is new and unproven in a container) and `npm run test:e2e`
 (the /diagnose page is unchanged).
 Decisions: cache probe uses an in-memory store (the DB stays read-only, so it proves the rule + latency in process,
 not the production cache's contents); vmray get is audited by an `audit` log line on stderr (no DB row: read-only);
