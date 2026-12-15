@@ -64,3 +64,15 @@ object-or-array), bc7146a (live-check L3/L8/L11-L15 facts), docs commit after it
 555 tests, build green. Unverified until the next production `node dist/live-check.js`: `_min_id` honoured on
 /rest/sample (L3 cursor_form, L15), `_order=desc` (L15), where analysis_job_status went (L8 *_status_keys),
 /vtis + /mitre_attack shape (L14 raw_*).
+
+## Second production run: analysis finish rule + cache proof (2026-12-15)
+Input: second `node dist/live-check.js` on 2026.4.0 (image f33ab4a): L3 min_id ok, L14 object shapes ok, L15 cursor +
+`_order=desc` honoured on /rest/sample and /rest/submission, L8 NO analysis job status on list row or record (only
+`analysis_{ioc,mitre_attack}_aggregation_state`, `analysis_lock_status`), so no analysis was ever final, nothing
+analysis-derived cached, L11-L13 skipped.
+Status: DONE. Commits: 77d8dad (judgeAnalysisFinal: own status word, else finished parent submission + a result
+field + no aggregation in progress; unproven = not final, never cached; finished_by on get_analysis / list_analyses),
+54657c9 (live-check L8 record_keys / state words / parent flag / record_final, L11-L13 pick by the rule, new L16 cache
+end to end), f0f9c9f (LIVE-CHECKS second run, newest-first proven wording). Checks: typecheck, lint, 566 tests, build.
+Unverified until the next run: record carries `analysis_submission_id` + a result field (L8 record_keys /
+record_final), the aggregation-state words, L11-L13 on a real finished analysis, L16 live → cache.
