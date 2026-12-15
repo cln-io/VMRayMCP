@@ -9,6 +9,9 @@
  *       sample, sample_iocs, sample_vtis, sample_mitre, sample_analyses, sample_tree
  *                    final ⇔ at least one submission of the sample is finished (finishState().finished === true)
  *       submission   final ⇔ submission_finished === true
+ *       analysis, analysis_vtis, analysis_summary
+ *                    final ⇔ the analysis record's job status is a finished state (analysisFinished() in
+ *                    src/tools/shared/analysis-state.ts); an unknown or in-progress status is never stored
  *       hash_lookup / url_lookup   final ⇔ the lookup found a sample (an empty list is NEVER cached: the sample may
  *                    be submitted a minute later); only the hash → sample_id mapping is stored
  *       anything else (quota, system_info, in-progress objects, binaries) is never cached.
@@ -24,6 +27,7 @@ import type { Db } from './db.js';
 export const CACHE_KINDS = [
   'sample', 'sample_iocs', 'sample_vtis', 'sample_mitre', 'sample_analyses', 'sample_tree',
   'submission', 'hash_lookup', 'url_lookup',
+  'analysis', 'analysis_vtis', 'analysis_summary',
 ] as const;
 export type CacheKind = typeof CACHE_KINDS[number];
 
@@ -131,6 +135,9 @@ export const cacheKey = {
   sampleAnalyses: (id: number) => `sample_analyses:${id}`,
   sampleTree: (id: number, depth: number, nodes: number) => `sample_tree:${id}:${depth}:${nodes}`,
   submission: (id: number) => `submission:${id}`,
+  analysis: (id: number) => `analysis:${id}`,
+  analysisVtis: (id: number) => `analysis_vtis:${id}`,
+  analysisSummary: (id: number) => `analysis_summary:${id}`,
   hash: (type: string, hash: string) => `hash:${type}:${hash.toLowerCase()}`,
   url: (url: string) => `url:${url}`,
 };
