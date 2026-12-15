@@ -187,6 +187,19 @@ describe('token explainer', () => {
     expect(r.server_check?.accepted).toBe(false);
   });
 
+  test('a valid token of a caller outside MCP_USER_GROUP: the chain refuses it (403) and no tool group is available', async () => {
+    // Found by the browser test: the explainer said "the real check chain accepts this token" next to
+    // "Not in MCP_USER_GROUP", and listed tool groups as available, while /mcp answered 403
+    const g = await startHarness({ MCP_USER_GROUP: 'analysts' });
+    try {
+      const r = await explainToken(await mint(g.keys.rsa, accessClaims({ groups: ['interns'] })), g.config, { verify: true });
+      expect(r.server_check).toMatchObject({ accepted: false, status: 403, code: 'user_group' });
+      expect(r.tool_groups.every(t => !t.available)).toBe(true);
+      const ok = await explainToken(await mint(g.keys.rsa, accessClaims({ groups: ['analysts'] })), g.config, { verify: true });
+      expect(ok.server_check?.accepted).toBe(true);
+    } finally { await g.close(); }
+  });
+
   test('an id token, a JWE, garbage', async () => {
     expect((await explainToken('a.b.c.d.e', h.config)).shape).toBe('jwe');
     expect((await explainToken('not-a-token', h.config)).shape).toBe('opaque');

@@ -10,7 +10,7 @@
 import { decodeJwt, decodeProtectedHeader, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 import type { Config } from '../config.js';
 import { GROUP_NAMES, TOOL_GROUPS, type GroupSpec } from '../groups.js';
-import { callerMay, claimsToCaller, createTokenVerifier, McpAuthError } from '../mcp/auth.js';
+import { callerMay, claimsToCaller, createTokenVerifier, groupRefusal, McpAuthError } from '../mcp/auth.js';
 import { classifyRefusal } from './refusal-codes.js';
 import { finding, worst, type Finding, type Severity } from './types.js';
 
@@ -137,9 +137,12 @@ export async function explainToken(rawToken: string, config: Config, opts: { ver
     else checks.push(finding('token.user_group', 'ok', 'In MCP_USER_GROUP'));
   }
 
+  // /mcp refuses a caller outside MCP_USER_GROUP before any tool (src/mcp/endpoint.ts): no group is available then
+  const doorRefusal = groupRefusal(caller, cfg.userGroup);
   out.tool_groups = GROUP_NAMES.map(g => {
     const gate = config.features.groups[g];
     const spec: GroupSpec = TOOL_GROUPS[g];
+    if (doorRefusal) return { group: g, available: false, why: 'refused at the door (MCP_USER_GROUP)' };
     const why = !gate.enabled ? 'group is off' : gate.scope && !caller.scopes.includes(gate.scope) ? `needs scope ${gate.scope}` : gate.userGroup && !caller.groups.includes(gate.userGroup) ? 'needs the group\'s user group' : spec.kind === 'read' ? 'available' : 'available (confirm: true per call)';
     return { group: g, available: callerMay(g, caller, config.features), why };
   });
@@ -148,8 +151,15 @@ export async function explainToken(rawToken: string, config: Config, opts: { ver
     try {
       const v = createTokenVerifier(cfg, { ...(opts.keys ? { keys: opts.keys } : {}), now: () => nowMs });
       await v.verifyAccessToken(token);
-      out.server_check = { accepted: true };
-      checks.push(finding('token.server_check', 'ok', 'The real check chain accepts this token (signature verified against the JWKS)'));
+      if (doorRefusal) {
+        // The verifier passed, but /mcp also applies MCP_USER_GROUP: the client would get this 403
+        const code = classifyRefusal(doorRefusal);
+        out.server_check = { accepted: false, status: 403, code: code.code, reason: doorRefusal };
+        checks.push(finding('token.server_check', 'error', `The real check chain refuses it: ${code.code}`, `HTTP 403: ${doorRefusal} (signature, issuer, audience and expiry pass)`, code.fix));
+      } else {
+        out.server_check = { accepted: true };
+        checks.push(finding('token.server_check', 'ok', 'The real check chain accepts this token (signature verified against the JWKS)'));
+      }
     } catch (e) {
       const err = e instanceof McpAuthError ? e : null;
       const reason = err ? err.reason : 'token check failed';
