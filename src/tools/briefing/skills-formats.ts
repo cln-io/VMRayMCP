@@ -18,6 +18,7 @@
 import zlib from 'node:zlib';
 import { Document, isMap, isScalar, Scalar, stringify as stringifyYaml } from 'yaml';
 import { splitSkillsMarkdown, type SkillsDoc } from './skills-doc.js';
+import { SKILL_NAME, SKILL_REFERENCE_FILE } from './skill-uris.js';
 
 export type SkillsFormatKey = 'md' | 'txt' | 'skill-zip' | 'skill' | 'librechat-yaml';
 
@@ -49,8 +50,7 @@ export function getSkillsFormat(key: SkillsFormatKey): SkillsFormat {
 
 // ---------------------------------------------------------------------------- Agent Skill
 
-export const SKILL_NAME = 'vmray-mcp';
-export const SKILL_REFERENCE_FILE = 'REFERENCE.md';
+export { SKILL_NAME, SKILL_REFERENCE_FILE };
 const SKILL_DESCRIPTION_MAX = 1024;
 
 export function skillDescription(mcpUrl: string): string {
@@ -74,7 +74,8 @@ export function buildSkillFiles(doc: SkillsDoc): { skillMd: string; reference: s
     + 'Read it when a call\'s parameters, defaults or allowed values are unclear.\n';
   return {
     skillMd: `${front}\n${withNewline(narrative.trimEnd())}\n${pointer}`,
-    reference: `# VMRay MCP server: tool reference\n\n> Generated ${doc.generatedAt}. MCP endpoint: \`${doc.mcpUrl}\`.\n\n${withNewline(reference)}`,
+    // Over MCP (delivery 'mcp') no time stamp: the bytes must be the same on every request (skills-mcp.ts)
+    reference: `# VMRay MCP server: tool reference\n\n> ${doc.delivery === 'mcp' ? 'Served over MCP' : `Generated ${doc.generatedAt}`}. MCP endpoint: \`${doc.mcpUrl}\`.\n\n${withNewline(reference)}`,
   };
 }
 
