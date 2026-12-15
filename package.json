@@ -5,11 +5,14 @@
   "type": "module",
   "private": true,
   "main": "dist/index.js",
+  "bin": {
+    "vmray-mcp-diagnose": "dist/cli/index.js"
+  },
   "engines": {
     "node": ">=24.0.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node -e \"require('node:fs').cpSync('src/diagnose/public','dist/diagnose/public',{recursive:true})\"",
     "start": "node dist/index.js",
     "dev": "tsx watch src/index.ts",
     "test": "NODE_OPTIONS=--experimental-vm-modules jest",
@@ -20,7 +23,8 @@
     "verify": "npm run typecheck && npm run lint && npm test",
     "gen:groups": "tsx scripts/gen-groups.ts",
     "live-check": "tsx src/live-check.ts",
-    "smoke": "tsx scripts/smoke/smoke.ts"
+    "smoke": "tsx scripts/smoke/smoke.ts",
+    "diagnose": "tsx src/cli/index.ts"
   },
   "license": "UNLICENSED",
   "dependencies": {

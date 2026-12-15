@@ -11,7 +11,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const SECRET_VARS = ['VMRAY_API_KEY', 'VMRAY_MCP_SELFTEST_TOKEN'] as const;
+export const SECRET_VARS = ['VMRAY_API_KEY', 'VMRAY_MCP_SELFTEST_TOKEN', 'VMRAY_MCP_DIAGNOSE_TOKEN'] as const;
 export type SecretVar = typeof SECRET_VARS[number];
 
 export interface SecretResult {
