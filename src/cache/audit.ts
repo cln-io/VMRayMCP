@@ -6,6 +6,7 @@
  */
 import type { ToolGroup, ToolKind } from '../groups.js';
 import type { Db } from './db.js';
+import { MAX_COUNTED_ROWS, withBefore, type Page } from './history.js';
 
 /** `attempt`: written before the upstream call, replaced by the outcome after (a row left at attempt = the process died mid-call, or the outcome write failed). */
 export type AuditOutcome = 'attempt' | 'ok' | 'error' | 'refused';
@@ -40,9 +41,14 @@ export interface AuditRow {
 
 export interface AuditQuery {
   actor?: string;
+  /** The verified token `sub`: the own-rows rule of list_audit_log filters on this, never on the display name. */
+  actorSub?: string;
   tool?: string;
+  group?: string;
   outcome?: AuditOutcome;
   since?: string;
+  /** ISO time, exclusive. */
+  until?: string;
   beforeId?: number;
   limit: number;
 }
@@ -68,27 +74,45 @@ export class AuditTable {
   }
 
   list(q: AuditQuery): { rows: AuditRow[]; total: number } {
-    const where: string[] = [];
-    const params: Array<string | number> = [];
-    if (q.actor) { where.push('actor = ?'); params.push(q.actor); }
-    if (q.tool) { where.push('tool = ?'); params.push(q.tool); }
-    if (q.outcome) { where.push('outcome = ?'); params.push(q.outcome); }
-    if (q.since) { where.push('at >= ?'); params.push(q.since); }
-    const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const { w, params } = auditWhere(q);
     const total = Number((this.db.prepare(`SELECT COUNT(*) AS n FROM audit ${w}`).get(...params) as { n: number }).n);
-    const pageWhere = q.beforeId !== undefined ? (w ? `${w} AND id < ?` : 'WHERE id < ?') : w;
-    const pageParams = q.beforeId !== undefined ? [...params, q.beforeId] : params;
+    const { pageWhere, pageParams } = withBefore(w, params, q.beforeId);
     const rows = this.db.prepare(`SELECT id, at, actor, tool, kind, tool_group, args_digest, outcome, code, ms, detail FROM audit ${pageWhere} ORDER BY id DESC LIMIT ?`)
       .all(...pageParams, q.limit) as Array<Record<string, unknown>>;
-    return {
-      total,
-      rows: rows.map(r => ({
-        id: Number(r.id), at: String(r.at), actor: String(r.actor), tool: String(r.tool), kind: String(r.kind), tool_group: String(r.tool_group),
-        args_digest: String(r.args_digest), outcome: r.outcome as AuditOutcome, code: (r.code as string | null) ?? null,
-        ms: Number(r.ms), detail: r.detail ? parse(String(r.detail)) : null,
-      })),
-    };
+    return { total, rows: rows.map(toAuditRow) };
   }
+
+  /** The bounded page list_audit_log serves (count capped at MAX_COUNTED_ROWS, `hasMore` from one extra row). */
+  page(q: AuditQuery): Page<AuditRow> {
+    const { w, params } = auditWhere(q);
+    const counted = Number((this.db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM audit ${w} LIMIT ?)`).get(...params, MAX_COUNTED_ROWS + 1) as { n: number }).n);
+    const { pageWhere, pageParams } = withBefore(w, params, q.beforeId);
+    const rows = (this.db.prepare(`SELECT id, at, actor, tool, kind, tool_group, args_digest, outcome, code, ms, detail FROM audit ${pageWhere} ORDER BY id DESC LIMIT ?`)
+      .all(...pageParams, q.limit + 1) as Array<Record<string, unknown>>).map(toAuditRow);
+    const hasMore = rows.length > q.limit;
+    return { rows: rows.slice(0, q.limit), total: Math.min(counted, MAX_COUNTED_ROWS), totalIsLowerBound: counted > MAX_COUNTED_ROWS, hasMore };
+  }
+}
+
+function auditWhere(q: AuditQuery): { w: string; params: Array<string | number> } {
+  const where: string[] = [];
+  const params: Array<string | number> = [];
+  if (q.actor) { where.push('actor = ?'); params.push(q.actor); }
+  if (q.actorSub) { where.push('actor_sub = ?'); params.push(q.actorSub); }
+  if (q.tool) { where.push('tool = ?'); params.push(q.tool); }
+  if (q.group) { where.push('tool_group = ?'); params.push(q.group); }
+  if (q.outcome) { where.push('outcome = ?'); params.push(q.outcome); }
+  if (q.since) { where.push('at >= ?'); params.push(q.since); }
+  if (q.until) { where.push('at < ?'); params.push(q.until); }
+  return { w: where.length ? `WHERE ${where.join(' AND ')}` : '', params };
+}
+
+function toAuditRow(r: Record<string, unknown>): AuditRow {
+  return {
+    id: Number(r.id), at: String(r.at), actor: String(r.actor), tool: String(r.tool), kind: String(r.kind), tool_group: String(r.tool_group),
+    args_digest: String(r.args_digest), outcome: r.outcome as AuditOutcome, code: (r.code as string | null) ?? null,
+    ms: Number(r.ms), detail: r.detail ? parse(String(r.detail)) : null,
+  };
 }
 
 function parse(s: string): Record<string, unknown> | null {
