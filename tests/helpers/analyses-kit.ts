@@ -1,6 +1,6 @@
 /**
  * Shared setup of the analyses-group tool tests: a normal harness and a small-budget one (MCP_REPLY_BUDGET_BYTES =
- * 4000, the minimum), both with the analyses fake routes installed after every reset.
+ * 4000, the minimum; VMRAY_MCP_MAX_REPORT_BYTES = 1 MiB), both with the analyses fake routes installed after every reset.
  *   const k = useAnalysesHarness();   // at module level of a test file
  *   await k.call('get_analysis', { analysis_id: 9101 });
  */
@@ -10,6 +10,8 @@ import { installAnalysesRoutes } from './fake-vmray-analyses.js';
 import { clearLogs } from './logs.js';
 
 export const SMALL_BUDGET = 4000;
+/** The small harness's VMRAY_MCP_MAX_REPORT_BYTES (the minimum, 1 MiB). */
+export const SMALL_REPORT_CAP = 1024 * 1024;
 
 export interface AnalysesKit {
   h: Harness;
@@ -25,7 +27,7 @@ export function useAnalysesHarness(): AnalysesKit {
   let smallToken = '';
   beforeAll(async () => {
     k.h = await startHarness();
-    k.small = await startHarness({ MCP_REPLY_BUDGET_BYTES: String(SMALL_BUDGET) });
+    k.small = await startHarness({ MCP_REPLY_BUDGET_BYTES: String(SMALL_BUDGET), VMRAY_MCP_MAX_REPORT_BYTES: String(SMALL_REPORT_CAP) });
     token = await k.h.token();
     smallToken = await k.small.token();
     k.call = (name, args = {}) => k.h.callTool(token, name, args);
