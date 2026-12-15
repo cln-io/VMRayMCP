@@ -21,10 +21,10 @@ describe('live check', () => {
     for (const [g, s] of Object.entries(cfg.features.groups)) expect(`${g}:${s.enabled}`).toBe(`${g}:${TOOL_GROUPS[g as keyof typeof TOOL_GROUPS].kind === 'read'}`);
   });
 
-  it('reports every item L1-L14 and sends nothing but GETs', async () => {
+  it('reports every item L1-L15 and sends nothing but GETs', async () => {
     h.fake.requests.length = 0;
     const items = await runLiveCheck({ ...h.deps, config: readOnlyConfig(h.config) });
-    expect(items.map(i => i.id).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))).toEqual(Array.from({ length: 14 }, (_, i) => `L${i + 1}`));
+    expect(items.map(i => i.id).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))).toEqual(Array.from({ length: 15 }, (_, i) => `L${i + 1}`));
     expect(h.fake.requests.length).toBeGreaterThan(5);
     expect(h.fake.requests.filter(r => r.method !== 'GET')).toEqual([]);
     for (const i of items) expect(['as_built', 'differs', 'unsupported', 'skipped', 'error']).toContain(i.outcome);
@@ -34,7 +34,14 @@ describe('live check', () => {
     // the fake world is built from the assumptions: nothing it can test may come back as an error
     expect(items.filter(i => i.outcome === 'error')).toEqual([]);
     // the fake's world carries an unknown job status word on purpose: L8 must say so
-    expect(items.find(i => i.id === 'L8')).toMatchObject({ outcome: 'differs', facts: { unknown_status_words: ['something_new'] } });
+    expect(items.find(i => i.id === 'L8')).toMatchObject({ outcome: 'differs', facts: { unknown_status_words: ['something_new'], job_status_missing: 0, record_status_keys: { analysis_job_status: 'string' } } });
+    // L3 says which cursor spelling worked; L14 carries the raw shape of /vtis and /mitre_attack (names, no values)
+    expect(items.find(i => i.id === 'L3')?.facts.cursor_form).toBe('last_id');
+    expect(items.find(i => i.id === 'L14')?.facts.raw_vtis).toMatchObject({ status: 200, shape: 'array' });
+    // L15: the fake honours _last_id but not _min_id or _order=desc, and the probe tells them apart
+    const l15 = items.find(i => i.id === 'L15')!;
+    expect(l15.outcome).toBe('as_built');
+    expect(l15.facts.sample).toMatchObject({ last_id: { accepted: true, honoured: true }, min_id: { accepted: true, honoured: false }, order_desc: { accepted: true, honoured: false } });
   });
 
   it('writes its log lines to stderr, so stdout is the report alone', () => {

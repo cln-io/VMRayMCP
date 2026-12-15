@@ -20,6 +20,7 @@ import { GROUP_NAMES, TOOL_GROUPS } from './groups.js';
 import type { Caller } from './mcp/auth.js';
 import type { ServerDeps } from './mcp/registry.js';
 import { inProcessRpc } from './selftest.js';
+import { listCapabilities } from './vmray/api/paging.js';
 import { setLogSink, type LogSink } from './log.js';
 import { analysisFinished } from './tools/shared/analysis-state.js';
 import { ALL_TOOLS } from './tools/index.js';
@@ -36,6 +37,10 @@ type Json = Record<string, any>;
 /** A VMRay vocabulary word (status, type): kept only when it looks like one. */
 const word = (v: unknown): string | null => (typeof v === 'string' && /^[A-Za-z0-9 _().\-/]{1,40}$/.test(v) ? v : typeof v === 'string' ? '<other>' : null);
 const typeOf = (v: unknown): string => (v === undefined ? 'absent' : v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
+/** Key NAMES of an object (never values), only name-shaped ones, at most 25. */
+const keysOf = (v: unknown): string[] => (v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).filter(k => /^[A-Za-z0-9_]{1,60}$/.test(k)).slice(0, 25) : []);
+/** Ids of a list reply's rows (numbers only, at most 5). */
+const idsIn = (data: unknown, key: string): number[] => (Array.isArray(data) ? data.map(r => (r && typeof r === 'object' ? (r as Json)[key] : undefined)).filter((x): x is number => typeof x === 'number').slice(0, 5) : []);
 
 /** Only the read groups, every one on: the live check can never reach a tool that changes VMRay state. */
 export function readOnlyConfig(cfg: Config): Config {
@@ -85,7 +90,7 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
     add('L2', pools.license === 'ok' && pools.api_key === 'ok' ? 'as_built' : 'differs', { ...pools, api_key_pools: Array.isArray(q.json.api_key?.pools) ? q.json.api_key.pools.length : 1, license_next_reset: !!q.json.license?.next_reset, billing_reason: q.json.billing?.status === 'ok' ? undefined : word(q.json.billing?.reason?.split(':')[0]) });
   }
 
-  // L3 sample list + keyset paging (_limit, _order=asc, _last_id)
+  // L3 sample list + keyset paging (_limit, _order=asc, the cursor: _last_id, else _min_id = last id + 1)
   const s1 = await tool('list_samples', { limit: 3 });
   const samples: Json[] = s1.ok ? (s1.json.items ?? []) : [];
   if (!s1.ok) failed('L3', s1);
@@ -96,7 +101,10 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
     const ids2: number[] = s2.ok ? (s2.json.items ?? []).map((s: Json) => s.sample_id as number) : [];
     const ascending = ids.every((v, i) => i === 0 || v > ids[i - 1]);
     const after = s2.ok && ids2.every(v => v > ids[0]) && ids2[0] === ids[1];
-    add('L3', ascending && after && samples.length <= 3 ? 'as_built' : 'differs', { returned: samples.length, limit_respected: samples.length <= 3, ascending, after_id_continues: after, second_page_error: s2.ok ? undefined : s2.json.error });
+    add('L3', ascending && after && samples.length <= 3 ? 'as_built' : 'differs', {
+      returned: samples.length, limit_respected: samples.length <= 3, ascending, after_id_continues: after,
+      cursor_form: listCapabilities().cursor['GET sample'] ?? null, second_page_error: s2.ok ? undefined : s2.json.error,
+    });
   }
 
   // L4 sample list filtered by type (path form)
@@ -146,21 +154,36 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
     });
   }
 
-  // L8 analyses: job status words known to the finished rule, analysis_tags shape
+  // L8 analyses: job status words known to the finished rule, analysis_tags shape. 2026.4.0 answered no status word
+  // at all (job_status null on every row): the facts below name which status-like keys the list row and the
+  // record carry, so the next run says whether the field moved, is record-only or is gone.
   const finishedSub = subs.find(s => s.finished === true && typeof s.sample_id === 'number');
   let analyses: Json[] = [];
+  /** Analyses of the finished submission: done when the submission is done (used for L11-L13 when no row has a status). */
+  let ofFinishedSubmission: Json[] = [];
+  const statusKeys = (v: unknown): Record<string, string> => Object.fromEntries(keysOf(v).filter(k => /status|state|result|finish|done|complete/i.test(k)).map(k => [k, typeOf((v as Json)[k])]));
   if (!finishedSub) add('L8', 'skipped', { note: 'no finished submission listed' });
   else {
     const la = await tool('list_analyses', { sample_id: finishedSub.sample_id, limit: 20 });
     analyses = la.ok ? (la.json.items ?? []) : [];
     if (!la.ok) failed('L8', la);
     else {
-      const words = [...new Set(analyses.map(a => word(a.job_status)))];
+      const words = [...new Set(analyses.map(a => word(a.job_status)).filter((w): w is string => w !== null))];
+      const missing = analyses.filter(a => word(a.job_status) === null).length;
       const unknown = words.filter(w => analysisFinished(w) === null);
       const rec = analyses[0] ? await raw(`/rest/analysis/${analyses[0].analysis_id}`) : null;
-      const tagsType = rec && !('error' in rec) ? typeOf((rec.data as Json).analysis_tags) : 'unreadable';
-      add('L8', analyses.length === 0 ? 'skipped' : unknown.length === 0 ? 'as_built' : 'differs', { analyses: analyses.length, job_status_words: words, unknown_status_words: unknown, analysis_tags: tagsType, analyzers: [...new Set(analyses.map(a => word(a.analyzer)))] });
+      const recData = rec && !('error' in rec) ? rec.data as Json : null;
+      const rawRow = await raw(`/rest/analysis/sample/${finishedSub.sample_id}`, { _limit: 1, _order: 'asc' });
+      const rowData = 'error' in rawRow || !Array.isArray(rawRow.data) ? null : rawRow.data[0];
+      add('L8', analyses.length === 0 ? 'skipped' : unknown.length === 0 && missing === 0 ? 'as_built' : 'differs', {
+        analyses: analyses.length, job_status_words: words, unknown_status_words: unknown, job_status_missing: missing,
+        list_row_status_keys: rowData ? statusKeys(rowData) : 'unreadable', record_status_keys: recData ? statusKeys(recData) : 'unreadable',
+        record_job_status: recData ? word(recData.analysis_job_status) : null,
+        analysis_tags: recData ? typeOf(recData.analysis_tags) : 'unreadable', analyzers: [...new Set(analyses.map(a => word(a.analyzer)))],
+      });
     }
+    const bySub = await tool('list_analyses', { submission_id: finishedSub.submission_id, limit: 20 });
+    ofFinishedSubmission = bySub.ok ? (bySub.json.items ?? []) : [];
   }
 
   // L9 jobs: status words of running work (often nothing is running)
@@ -180,8 +203,12 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
     add('L10', bySub.ok ? 'as_built' : 'differs', { by_submission: bySub.ok ? (bySub.json.items ?? []).length : bySub.json.error, by_sample: bySample.ok ? (bySample.json.items ?? []).length : bySample.json.error });
   }
 
-  // L11 summary file: version, field names (sections non-empty)
-  const finishedAnalysis = analyses.find(a => analysisFinished(a.job_status) === true);
+  // L11 summary file: version, field names (sections non-empty). An analysis counts as finished by its own status
+  // word, else (no row carries one, see L8) by belonging to a finished submission.
+  const pickedByStatus = analyses.find(a => analysisFinished(a.job_status) === true);
+  const finishedAnalysis = pickedByStatus ?? ofFinishedSubmission[0];
+  const isDone = (a: Json): boolean => analysisFinished(a.job_status) === true || ofFinishedSubmission.some(b => b.analysis_id === a.analysis_id);
+  const pickedBy = pickedByStatus ? 'job_status' : finishedAnalysis ? 'finished_submission' : undefined;
   if (!finishedAnalysis) add('L11', 'skipped', { note: 'no finished analysis listed' });
   else {
     const s = await tool('get_analysis_summary', { analysis_id: finishedAnalysis.analysis_id, limit: 1 });
@@ -189,7 +216,7 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
     else {
       const totals = Object.fromEntries(['vtis', 'mitre', 'network', 'files', 'processes', 'remarks'].map(k => [k, s.json[k]?.total ?? null]));
       const overviewVerdict = word(s.json.overview?.verdict);
-      add('L11', overviewVerdict && overviewVerdict !== 'unknown' ? 'as_built' : 'differs', { summary_version: s.json.summary_version ?? null, analyzer: word(finishedAnalysis.analyzer), overview_verdict: overviewVerdict, section_totals: totals });
+      add('L11', overviewVerdict && overviewVerdict !== 'unknown' ? 'as_built' : 'differs', { picked_by: pickedBy, summary_version: s.json.summary_version ?? null, analyzer: word(finishedAnalysis.analyzer), overview_verdict: overviewVerdict, section_totals: totals });
     }
     const f = await tool('get_analysis_file', { analysis_id: finishedAnalysis.analysis_id, path: 'additional/vti_result.json', limit: 1 });
     add('L12', f.ok ? 'as_built' : f.json.error === 'not_found' ? 'differs' : 'error', { vti_result: f.ok ? 'readable' : f.json.error });
@@ -202,13 +229,16 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
     const r = await tool('list_analysis_screenshots', { analysis_id: a.analysis_id, limit: 1 });
     return r.ok ? { available: r.json.available, total: r.json.total ?? 0, readable: r.json.readable ?? 0, ignored_entries: r.json.ignored_entries ?? 0 } : String(r.json.error);
   };
-  const dyn = await shotOf(analyses.find(a => a.analyzer === 'vmray' && analysisFinished(a.job_status) === true));
-  const web = await shotOf(analyses.find(a => a.analyzer === 'vmray_web' && analysisFinished(a.job_status) === true));
+  const pool = [...analyses, ...ofFinishedSubmission.filter(b => !analyses.some(a => a.analysis_id === b.analysis_id))];
+  const dyn = await shotOf(pool.find(a => a.analyzer === 'vmray' && isDone(a)));
+  const web = await shotOf(pool.find(a => a.analyzer === 'vmray_web' && isDone(a)));
   /** A listed analysis whose archive is there but holds no frame = the layout differs (web analyses are the suspect). */
   const framesOk = (x: Record<string, unknown> | string): boolean => x === 'none listed' || (typeof x !== 'string' && (x.available === false || (x.total as number) > 0));
   add('L13', dyn === 'none listed' && web === 'none listed' ? 'skipped' : framesOk(dyn) && framesOk(web) ? 'as_built' : 'differs', { dynamic: dyn, web });
 
-  // L14 per-sample reads on a finished sample
+  // L14 per-sample reads on a finished sample. 2026.4.0: /vtis and /mitre_attack answered upstream_unavailable while
+  // /threat_names worked; both are now read as object-or-array. The raw facts (HTTP status, error kind, data shape,
+  // key names of the object and of its first row) settle the shape on the next run.
   if (!finishedSub) add('L14', 'skipped', { note: 'no finished submission listed' });
   else {
     const id = finishedSub.sample_id;
@@ -217,13 +247,51 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
       await tool('get_sample_mitre', { sample_id: id, limit: 1 }), await tool('get_sample_threat_names', { sample_id: id }),
       await tool('get_sample_report', { sample_id: id }),
     ];
+    const shapeOf = async (p: string): Promise<Record<string, unknown>> => {
+      const r = await raw(p);
+      if ('error' in r) return { error_kind: r.error, status: r.status };
+      const first = Array.isArray(r.data) ? r.data[0] : (() => { const k = keysOf(r.data).find(x => Array.isArray((r.data as Json)[x])); return k ? (r.data as Json)[k][0] : undefined; })();
+      return { status: 200, shape: typeOf(r.data), keys: keysOf(r.data), rows: Array.isArray(r.data) ? r.data.length : undefined, first_row_keys: keysOf(first) };
+    };
+    const errOf = (r: { json: Json }): Record<string, unknown> => ({ error: r.json.error ?? 'unknown', status: typeof r.json.detail?.status === 'number' ? r.json.detail.status : null });
     const all = [vtis, iocs, mitre, names];
     add('L14', all.every(r => r.ok) ? 'as_built' : 'differs', {
       vtis: vtis.ok ? vtis.json.total ?? null : vtis.json.error, iocs: iocs.ok ? iocs.json.total ?? null : iocs.json.error,
       mitre: mitre.ok ? mitre.json.total ?? null : mitre.json.error, threat_names: names.ok ? 'ok' : names.json.error,
       threat_names_partial: names.ok ? names.json.partial ?? [] : undefined, report: report.ok ? (report.json.available ?? 'ok') : report.json.error,
+      vtis_error: vtis.ok ? undefined : errOf(vtis), mitre_error: mitre.ok ? undefined : errOf(mitre),
+      raw_vtis: await shapeOf(`/rest/sample/${id}/vtis`), raw_mitre: await shapeOf(`/rest/sample/${id}/mitre_attack`),
     });
   }
+
+  // L15 list capabilities, raw GETs on /rest/sample and /rest/submission (2 items each): which cursor spelling is
+  // accepted AND honoured (_last_id: ids > N; _min_id: ids >= N), and whether _order=desc is accepted and really
+  // returns descending ids. Facts: ids, booleans, HTTP status of a refusal; never VMRay's text.
+  const listCaps = async (p: string, idKey: string): Promise<Record<string, unknown>> => {
+    const asc = await raw(p, { _limit: 2, _order: 'asc' });
+    if ('error' in asc) return { asc: { error_kind: asc.error, status: asc.status } };
+    const ascIds = idsIn(asc.data, idKey);
+    const probe = async (q: Record<string, string | number>, ok: (ids: number[]) => boolean): Promise<Record<string, unknown>> => {
+      const r = await raw(p, q);
+      if ('error' in r) return { accepted: false, error_kind: r.error, status: r.status };
+      const ids = idsIn(r.data, idKey);
+      return { accepted: true, honoured: ids.length ? ok(ids) : null, ids };
+    };
+    const out: Record<string, unknown> = { asc_ids: ascIds };
+    if (ascIds.length) {
+      const first = ascIds[0];
+      out.last_id = await probe({ _limit: 2, _order: 'asc', _last_id: first }, ids => ids.every(v => v > first));
+      out.min_id = await probe({ _limit: 2, _order: 'asc', _min_id: first + 1 }, ids => ids.every(v => v > first));
+    }
+    out.order_desc = await probe({ _limit: 3, _order: 'desc' }, ids => ids.length < 2 ? ids[0] >= (ascIds[0] ?? 0) : ids.every((v, i) => i === 0 || v < ids[i - 1]));
+    return out;
+  };
+  const capSample = await listCaps('/rest/sample', 'sample_id');
+  const capSub = await listCaps('/rest/submission', 'submission_id');
+  const cursorOk = (c: Record<string, unknown>): boolean | null => (!('last_id' in c) ? null : [c.last_id, c.min_id].some(x => (x as Json).accepted === true && (x as Json).honoured !== false));
+  const both = [cursorOk(capSample), cursorOk(capSub)];
+  add('L15', both.includes(false) ? 'differs' : both.every(x => x === null) ? 'skipped' : 'as_built', { sample: capSample, submission: capSub });
+
   return items;
 }
 
