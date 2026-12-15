@@ -104,3 +104,10 @@ history/user names as user#<tag>, URL lookups as url#<tag>; --url refused for th
 - Live check L12/L13 + LIVE-CHECKS third run + topic/TOOLS-PLAN docs: next commit.
 Unverified until the next run: /rest/analysis/{id}/vtis on 2026.4.0 (L12 analysis_vtis_route), the filtered rows vs
 summary_vtis, the real web-archive member names (L13 ignored_shapes / total).
+
+## Upgrade: Node + dependencies (2026-12-16)
+- [x] Node 24 → 26 (26 is the current LTS "Lithium"; 27 is only alpha): Dockerfile, engines, CI node-version,
+      @types/node ^26, README/CLAUDE.md "requires" lines. typecheck, lint, 600 tests, build green locally (Node 26.13).
+- [ ] dependency updates (@playwright/test 1.66, typescript 7 major) + action pins
+- [ ] overrides for glob / minimatch alerts, npm audit 0
+- [ ] docker image check, push, CI

@@ -9,7 +9,7 @@
     "vmray-mcp-diagnose": "dist/cli/index.js"
   },
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=26.0.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node -e \"require('node:fs').cpSync('src/diagnose/public','dist/diagnose/public',{recursive:true})\"",
@@ -42,7 +42,7 @@
     "@playwright/test": "^1.64.1",
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
-    "@types/node": "^24.19.5",
+    "@types/node": "^26.6.12",
     "@types/supertest": "^7.2.1",
     "eslint": "^10.17.0",
     "jest": "^30.5.2",

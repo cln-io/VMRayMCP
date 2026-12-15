@@ -1,6 +1,6 @@
 # vmray-mcp — notes for agents
 
-MCP server for a VMRay sandbox. TypeScript ESM, Node ≥ 24, Express 5, MCP SDK v2, zod 4, jose, undici,
+MCP server for a VMRay sandbox. TypeScript ESM, Node ≥ 26, Express 5, MCP SDK v2, zod 4, jose, undici,
 `node:sqlite`. Read **docs/CONTRACT.md** before adding a tool; the plan of remaining tools is docs/TOOLS-PLAN.md.
 
 ## Layout

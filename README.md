@@ -43,7 +43,7 @@ curl http://localhost:3000/healthz
 
 Docker: see `Dockerfile` and `docker-compose.example.yml` (non-root, `/data` volume for the DB).
 
-Requires Node.js 24 or newer.
+Requires Node.js 26 or newer.
 
 ## Configuration
 
