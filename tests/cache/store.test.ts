@@ -1,7 +1,8 @@
 import { describe, expect, it } from '@jest/globals';
 import { openStore } from '../../src/cache/index.js';
 import { cacheKey } from '../../src/cache/cache.js';
-import type { VmrayReply } from '../../src/vmray/client.js';
+import { validatedFile, type VmrayReply } from '../../src/vmray/client.js';
+import { isVmrayError } from '../../src/vmray/errors.js';
 
 const reply = <T>(data: T, fetchedAt = new Date().toISOString()): VmrayReply<T> => ({ data, fetchedAt, continuationId: null }) as unknown as VmrayReply<T>;
 
@@ -28,6 +29,21 @@ describe('object cache: the cacheability rule', () => {
       s.cache.put(cacheKey.sample(7), reply({}), { kind: 'sample', sampleId: 7, final: true });
       s.cache.put(cacheKey.sampleVtis(7), reply([]), { kind: 'sample_vtis', sampleId: 7, final: true });
       expect(s.cache.invalidateSample(7)).toBe(2);
+    } finally { s.close(); }
+  });
+
+  it('stores a value derived from a shape-checked raw file (putDerived), with the file\'s fetched_at; a failed check brands nothing', () => {
+    const s = openStore({ dbPath: ':memory:', ttlSec: 3600, retentionDays: 30 });
+    const isDoc = (d: unknown): d is { kind: string } => !!d && typeof d === 'object' && (d as { kind?: unknown }).kind === 'doc';
+    try {
+      const at = new Date(Date.now() - 1000).toISOString();
+      const file = validatedFile({ kind: 'doc' }, isDoc, { bytes: 15, fetchedAt: at, endpoint: 'GET x', what: 'a doc' });
+      expect(s.cache.putDerived(cacheKey.analysisSummary(9), file, { digest: 1 }, { kind: 'analysis_summary', sampleId: 1, final: false })).toBe(false);
+      expect(s.cache.putDerived(cacheKey.analysisSummary(9), file, { digest: 1 }, { kind: 'analysis_summary', sampleId: 1, final: true })).toBe(true);
+      expect(s.cache.get(cacheKey.analysisSummary(9))).toEqual({ data: { digest: 1 }, fetchedAt: at });
+      let err: unknown;
+      try { validatedFile({ status: 'ok' }, isDoc, { bytes: 15, fetchedAt: at, endpoint: 'GET x', what: 'a doc' }); } catch (e) { err = e; }
+      expect(isVmrayError(err) && err.kind).toBe('not_envelope');
     } finally { s.close(); }
   });
 

@@ -48,6 +48,27 @@ export interface VmrayReply<T> {
   readonly [verifiedBrand]: true;
 }
 
+declare const validatedFileBrand: unique symbol;
+
+/**
+ * A raw (non-envelope) VMRay file, e.g. an analysis-archive JSON, that passed ITS OWN shape check. The envelope check
+ * cannot apply to such files, so this is the second (and only other) thing the cache accepts: created only by
+ * validatedFile(), which throws `not_envelope` when the check fails, so an HTML page or a proxy's JSON never gets one.
+ */
+export interface ValidatedFile<T> {
+  readonly doc: T;
+  readonly bytes: number;
+  /** ISO time VMRay answered. */
+  readonly fetchedAt: string;
+  readonly [validatedFileBrand]: true;
+}
+
+/** Brands `doc` after `check` accepts it; otherwise `not_envelope` (= upstream_unavailable, never "empty"). */
+export function validatedFile<T>(doc: unknown, check: (d: unknown) => d is T, file: { bytes: number; fetchedAt: string; endpoint: string; what: string }): ValidatedFile<T> {
+  if (!check(doc)) throw new VmrayError('not_envelope', `reply is not ${file.what}`, { endpoint: file.endpoint });
+  return { doc, bytes: file.bytes, fetchedAt: file.fetchedAt } as ValidatedFile<T>;
+}
+
 export interface BinaryReply {
   readonly bytes: Buffer;
   readonly contentType: string;

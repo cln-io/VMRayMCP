@@ -3,7 +3,9 @@
  *
  * THE CACHEABILITY RULE (docs/CONTRACT.md §6):
  *  1. Only a `VmrayReply` can be stored: the client creates one only after the envelope check passed, so a reply
- *     that failed it (HTML page, proxy JSON, wrong shape) can never reach the cache.
+ *     that failed it (HTML page, proxy JSON, wrong shape) can never reach the cache. The one other source is a
+ *     `ValidatedFile` (a raw archive file such as the analysis summary, branded only after its own shape check):
+ *     putDerived() stores a value computed from it (e.g. the summary digest) with the file's fetched_at.
  *  2. Only FINAL objects are stored: the caller passes `final: true` only when VMRay says the object will not
  *     change any more. Per kind:
  *       sample, sample_iocs, sample_vtis, sample_mitre, sample_analyses, sample_tree
@@ -20,7 +22,7 @@
  *  4. A manage tool that changes or deletes a sample calls invalidateSample(id) after VMRay accepted the change.
  * Replies built from the cache say `source: 'cache'` and the original `fetched_at`.
  */
-import type { VmrayReply } from '../vmray/client.js';
+import type { ValidatedFile, VmrayReply } from '../vmray/client.js';
 import { log } from '../log.js';
 import type { Db } from './db.js';
 
@@ -90,14 +92,23 @@ export class ObjectCache {
     if (opts.kind === 'hash_lookup' || opts.kind === 'url_lookup') {
       if (!Array.isArray(reply.data) || reply.data.length === 0) return false;
     }
-    const value = opts.project ? opts.project(reply.data) : reply.data;
+    return this.write(key, opts.project ? opts.project(reply.data) : reply.data, reply.fetchedAt, opts);
+  }
+
+  /** Stores `value`, derived from a shape-checked raw file (rule 1), under the same finality rule. */
+  putDerived<P>(key: string, from: ValidatedFile<unknown>, value: P, opts: Omit<PutOptions<never, P>, 'project'>): boolean {
+    if (!this.enabled || !opts.final || opts.kind === 'hash_lookup' || opts.kind === 'url_lookup') return false;
+    return this.write(key, value, from.fetchedAt, opts);
+  }
+
+  private write(key: string, value: unknown, fetchedAt: string, opts: { kind: CacheKind; sampleId: number | null }): boolean {
     const json = JSON.stringify(value);
     const bytes = Buffer.byteLength(json, 'utf8');
     if (bytes > MAX_ENTRY_BYTES) return false;
     try {
       this.db.prepare(`INSERT INTO cache_objects (key, kind, sample_id, data, bytes, fetched_at, hits) VALUES (?, ?, ?, ?, ?, ?, 0)
         ON CONFLICT(key) DO UPDATE SET kind = excluded.kind, sample_id = excluded.sample_id, data = excluded.data, bytes = excluded.bytes, fetched_at = excluded.fetched_at`)
-        .run(key, opts.kind, opts.sampleId, json, bytes, reply.fetchedAt);
+        .run(key, opts.kind, opts.sampleId, json, bytes, fetchedAt);
       return true;
     } catch (e) {
       log.cache.warn('cache write failed', { kind: opts.kind, error: e instanceof Error ? e.name : 'unknown' });

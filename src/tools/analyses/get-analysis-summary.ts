@@ -11,7 +11,6 @@ import { ToolError, fromVmrayError } from '../../mcp/errors.js';
 import { defineTool } from '../../mcp/registry.js';
 import { fitBudget, paged, type Source } from '../../mcp/reply.js';
 import { getAnalysisSummaryFile, type SummaryFile } from '../../vmray/api/analysis-summary.js';
-import type { VmrayReply } from '../../vmray/client.js';
 import { VmrayError } from '../../vmray/errors.js';
 import { finalFields, loadAnalysis, verdictNote } from '../shared/analysis-state.js';
 import { digestSummary, LIST_SECTIONS, SUMMARY_SECTIONS, type SummaryDigest } from '../shared/summary-digest.js';
@@ -80,10 +79,9 @@ export const getAnalysisSummary = defineTool({
       digest = digestSummary(file.doc, file.version, file.bytes);
       fetchedAt = file.fetchedAt;
       if (a.finished === true) {
-        // The summary is served raw (no VMRay envelope), so it cannot arrive as a VmrayReply. It passed the summary
-        // shape check (isSummary: a proxy page or error envelope is refused there), and only the digest is stored.
-        const reply = { data: digest, fetchedAt, continuationId: null } as unknown as VmrayReply<SummaryDigest>;
-        ctx.cache.put(key, reply, { kind: 'analysis_summary', sampleId: a.analysis.sample_id, final: true });
+        // The summary is served raw (no VMRay envelope); `file` is a ValidatedFile (it passed isSummary), and only
+        // the digest derived from it is stored
+        ctx.cache.putDerived(key, file, digest, { kind: 'analysis_summary', sampleId: a.analysis.sample_id, final: true });
       }
     }
 

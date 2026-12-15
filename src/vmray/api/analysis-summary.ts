@@ -7,7 +7,7 @@
  * below. A 200 that is not JSON, or JSON that does not look like a summary (a proxy's `{"status":"ok"}`, VMRay's
  * error envelope), is `not_envelope` (= upstream_unavailable), never "an empty summary".
  */
-import { seg, type Vmray } from '../client.js';
+import { seg, validatedFile, type ValidatedFile, type Vmray } from '../client.js';
 import { VmrayError } from '../errors.js';
 
 export type SummaryVersion = 'v2' | 'v1';
@@ -16,11 +16,9 @@ const FILE: Record<SummaryVersion, string> = { v2: 'summary_v2.json', v1: 'summa
 
 const SUMMARY_KEYS = ['analysis_metadata', 'vti', 'artifacts', 'analysis_details', 'mitre_attack', 'files', 'processes', 'domains'];
 
-export interface SummaryFile {
+/** The summary document, shape-checked (isSummary): the cache may store what is derived from it. */
+export interface SummaryFile extends ValidatedFile<Record<string, unknown>> {
   version: SummaryVersion;
-  doc: Record<string, unknown>;
-  bytes: number;
-  fetchedAt: string;
 }
 
 export async function getAnalysisSummaryFile(vm: Vmray, analysisId: number, version: SummaryVersion, maxBytes: number): Promise<SummaryFile> {
@@ -34,8 +32,7 @@ export async function getAnalysisSummaryFile(vm: Vmray, analysisId: number, vers
   } catch {
     throw new VmrayError('not_envelope', 'summary reply is not JSON (something in front of VMRay answered)', { endpoint });
   }
-  if (!isSummary(doc)) throw new VmrayError('not_envelope', 'reply is JSON but not an analysis summary', { endpoint });
-  return { version, doc, bytes: r.bytes.length, fetchedAt: r.fetchedAt };
+  return { ...validatedFile(doc, isSummary, { bytes: r.bytes.length, fetchedAt: r.fetchedAt, endpoint, what: 'an analysis summary (JSON of another shape)' }), version };
 }
 
 /** A summary is an object with `_type: "summary"` or at least one of the known top-level sections, and no envelope. */
