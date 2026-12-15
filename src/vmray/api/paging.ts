@@ -14,10 +14,15 @@
  * (or a form is accepted but ignored: a returned id not above the cursor) the list has no cursor on this VMRay and
  * the call fails with a ListCapabilityError (→ tool error `unsupported`). Never a retry loop: at most one extra GET.
  *
- * Newest first (`order: 'desc'`): `_order=desc` was never seen in client code, so it is used only behind a runtime
- * check per endpoint: VMRay must accept it AND return strictly descending ids (checked on the reply; while unknown
- * at least 2 items are asked for so the check can run). Refused or ignored = remembered as unsupported. Newest first
- * is one page only: no verified cursor walks back in time, so a cursor is never combined with it.
+ * Live-check L15 on VMRay 2026.4.0 (docs/LIVE-CHECKS.md): /rest/sample refuses `_last_id` (400) and honours
+ * `_min_id`; /rest/submission accepts and honours both; both lists accept `_order=desc` and return descending ids.
+ * Other versions may differ, so the fallback and the runtime checks below stay.
+ *
+ * Newest first (`order: 'desc'`): `_order=desc` was never seen in client code; proven on 2026.4.0 for /rest/sample
+ * and /rest/submission, it is still used only behind a runtime check per endpoint: VMRay must accept it AND return
+ * strictly descending ids (checked on the reply; while unknown at least 2 items are asked for so the check can run).
+ * Refused or ignored = remembered as unsupported. Newest first is one page only: the meaning of a cursor combined
+ * with it is not verified, so a cursor is never combined with it.
  * NOTE: from client code and one production run, not a vendor reference: tools report `truncated` honestly and
  * never claim a total they did not count.
  */

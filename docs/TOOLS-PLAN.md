@@ -32,11 +32,11 @@ take `fresh: true` and say `source` / `fetched_at`.
 | tool | kind | endpoint(s) | confidence | notes |
 |---|---|---|---|---|
 | `get_submission` | read | `GET /rest/submission/{id}` | O | cached only when finished |
-| `list_submissions` | read | `GET /rest/submission[?submission_sample_id= \| ?submission_parent_submission_id=]` | V | parent filter needs VMRay ≥ 4.2.0; `order: "newest"` as `list_samples` (desc unverified live, checked per reply) |
+| `list_submissions` | read | `GET /rest/submission[?submission_sample_id= \| ?submission_parent_submission_id=]` | V | parent filter needs VMRay ≥ 4.2.0; `order: "newest"` as `list_samples` (desc honoured on VMRay 2026.4.0, live-check L15; still checked per reply on other versions) |
 | `search_submissions` | read | `GET /rest/submission/search?query=url like "…"` / `url == "…"` | V (`like`) / T (`==`) | the query is built by the server from `url` + `match`, never taken raw |
 | `list_submissions_finished` | read | `GET /rest/submission/finish_time/{from}~{to}[?submission_verdict=]` | T | UTC window; 404/405 = `unsupported` |
 | `list_analyses` | read | `GET /rest/analysis/sample/{id}`, `GET /rest/analysis/submission/{id}` | V | `analysis_user_email` never carried; not cached |
-| `get_analysis` | read | `GET /rest/analysis/{id}` | V | cached only when its job finished |
+| `get_analysis` | read | `GET /rest/analysis/{id}` | V | cached only when finished: its job status, or (no status, VMRay 2026.4.0) a finished parent submission + a result field |
 | `get_jobs` | read | `GET /rest/job/{id}`, `/rest/job/sample/{id}`, `/rest/job/submission/{id}` | V | "No such element" = nothing running, not an error; never cached |
 | `get_sample_vtis` | read | `GET /rest/sample/{id}/vtis` (fallback `/threat_indicators`), `GET /rest/analysis/{id}/vtis` | O / V | paged locally |
 | `get_sample_iocs` | read | `GET /rest/sample/{id}/iocs[?all_artifacts=true]` | O / V | paged per category, verdict filter applied locally |

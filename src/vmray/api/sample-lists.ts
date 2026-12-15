@@ -2,7 +2,7 @@
  * Sample lists and per-sample name reads (all free):
  *  - GET /rest/sample                      list (T confidence: third-party clients); `_limit`, `_order=asc`; the
  *                                          cursor (`_last_id`, else `_min_id`; 2026.4.0 refuses `_last_id`) and
- *                                          newest-first (`_order=desc`, unverified) are decided in paging.ts
+ *                                          newest-first (`_order=desc`, honoured on 2026.4.0) are decided in paging.ts
  *  - GET /rest/sample/type/{sample_type}   the same list filtered by type, path form (T: a third-party client's
  *                                          generic `/rest/sample/{field}/{value}` builder; unverified live)
  *  - GET /rest/sample/{id}/threat_names    `{ sample_threat_names, children_threat_names }` (V)

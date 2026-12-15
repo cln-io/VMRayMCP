@@ -10,7 +10,7 @@ fake cannot test. Work through it once per new deployment (and after a VMRay upg
 1. **Read-only part, automatic**: `npm run live-check` (or `node dist/live-check.js` after `npm run build`) with
    the server's environment (`VMRAY_BASE_URL`, `VMRAY_API_KEY`, ...). It registers only the read groups, calls the
    shipped read tools in process plus a few raw GETs, spends no quota and changes nothing. It prints one JSON report on stdout (the tool calls' log lines go to stderr, so `npm run --silent live-check | jq` works):
-   per item below (`L1` … `L15`) an outcome and bounded facts (ids, counts, key names, status words; never a URL,
+   per item below (`L1` … `L16`) an outcome and bounded facts (ids, counts, key names, status words; never a URL,
    file name, tag, comment, address or VMRay error text):
    - `as_built`: VMRay answered the way the code assumes.
    - `differs`: look at the facts and the item's "adjust" line.
@@ -38,14 +38,15 @@ case to the tool's test so the fake stays true.
 | L5 | submission records carry `submission_tags` (list or comma string) and a boolean `submission_finished`; a raw list honours `_limit`; whether `continuation_id` appears | `list_submissions` + raw `GET /rest/submission/{id}` + raw `GET /rest/submission?_limit=2` | `tagsOf()` in `src/tools/tags/tag-target.ts` and in `delete-submission.ts` (delete refuses when the tags cannot be read); `listBounded()` |
 | L6 | `GET /rest/submission/finish_time/{from}~{to}` exists (third-party code only); times `YYYY-MM-DDTHH:MM:SS`, zone-less UTC | `list_submissions_finished` over the last 7 days (page one only) | `listSubmissionsFinishedBetween()` in `src/vmray/api/submission-lists.ts` (time format); its cursor goes through `listBounded` like every list |
 | L7 | `GET /rest/sample?sample_url=` finds a URL sample; `submission/search` takes `url like "…"` (vendor) and `url == "…"` (third-party) | `get_sample_by_url` + `search_submissions` both modes, with the URL of a URL sample from L3 | `lookupSampleByUrl()` in `src/vmray/api/samples.ts`, `searchSubmissionsByUrl()` in `submission-lists.ts` (query text) |
-| L8 | analysis rows carry `analysis_job_status` and its words are in the finished / in-progress sets; analysis records carry `analysis_tags` | `list_analyses { sample_id }` + raw `GET /rest/analysis/{id}` + raw `GET /rest/analysis/sample/{id}?_limit=1`; facts `job_status_words` (known words), `unknown_status_words`, `job_status_missing` (rows without one), `list_row_status_keys` / `record_status_keys` (status-like key NAMES and their types), `record_job_status` | `normalizeAnalysis()` in `src/vmray/types.ts` (field name) and `FINISHED_STATES` / in-progress set in `src/tools/shared/analysis-state.ts` (an unknown or missing word = "not final", never cached); `tagsOf()` |
+| L8 | how an analysis is judged finished (`judgeAnalysisFinal`): by its own `analysis_job_status` word when present; with NO status word (2026.4.0) by its parent submission (`analysis_submission_id` → `submission_finished === true`) plus a result field (`analysis_verdict` / `_severity` / `_result_str` / `_vti_score` / `_result_code`, each used only when present) and no `*_aggregation_state` naming work in progress; analysis records carry `analysis_tags` | `list_analyses { sample_id }` and `{ submission_id }` + raw `GET /rest/analysis/{id}` + raw `GET /rest/analysis/sample/{id}?_limit=1` + raw `GET /rest/submission/{analysis_submission_id}`; facts `job_status_words`, `unknown_status_words`, `job_status_missing`, `rows_judged` (per rule: `final_by_job_status` / `final_by_submission_finished` / `running` / `unproven`), `analyses_of_finished_submission`, `record_keys` (EVERY key name of one record, never values), `record_state_words` (the words of its `*_state` / `*_status` keys), `record_submission_id_present`, `parent_submission_finished`, `record_final` `{ finished, rule, reason }`; `as_built` = every listed analysis was judged finished or running | `judgeAnalysisFinal()` in `src/tools/shared/analysis-state.ts` (field names, result fields, the aggregation words), `FINISHED_STATES` / in-progress set there (unproven = not final, never cached); `normalizeAnalysis()` in `src/vmray/types.ts`; `tagsOf()` |
 | L9 | job records and their `job_status` words (`inwork`, …); "No such element" when nothing runs | `get_jobs { submission_id }` of a running submission (skipped when none) | `normalizeJob()` in `analysis-state.ts` |
 | L10 | reputation lookups per submission (vendor) and per sample (third-party code only) | `get_reputation` both ways | `src/vmray/api/reputation.ts`; the sample form answers `unsupported` already |
-| L11 | (L11-L13 pick a finished analysis by its status word, else one of a finished submission: fact `picked_by`) `logs/summary_v2.json` field names match the digest (`analysis_metadata`, `vti`, `mitre_attack`, `extracted_files`, `processes`, network parts, remarks) | `get_analysis_summary` on a finished analysis: version, overview verdict, section totals | `src/tools/shared/summary-digest.ts` (all-zero totals on a malicious analysis = field names differ) |
+| L11 | (L11-L13 pick an analysis the L8 rule judged finished; fact `picked_by` = the rule: `job_status` or `submission_finished`; none judged finished = skipped) `logs/summary_v2.json` field names match the digest (`analysis_metadata`, `vti`, `mitre_attack`, `extracted_files`, `processes`, network parts, remarks) | `get_analysis_summary` on a finished analysis: version, overview verdict, section totals | `src/tools/shared/summary-digest.ts` (all-zero totals on a malicious analysis = field names differ) |
 | L12 | `additional/vti_result.json` exists in a finished analysis archive | `get_analysis_file { path: "additional/vti_result.json" }` | `ARCHIVE_FILES` in `src/tools/media/get-analysis-file.ts` |
 | L13 | screenshots are `screenshots/<n>.png` (+ `index.log`) inside `archive?filenames=screenshots/*`, for dynamic AND web analyses | `list_analysis_screenshots` on one finished `vmray` and one `vmray_web` analysis | `FRAME_NAME_RE` / `INDEX_NAME` in `src/tools/shared/screenshots.ts`; the archive filter in `src/vmray/api/archives.ts` |
 | L14 | per-sample reads: `/vtis` and `/mitre_attack` (an array, or an object holding it: read either way since 2026-12-15), `/iocs` (object by category), `/threat_names`, `/classifications`, `/report` (PDF) | the matching tools on a finished sample; on a tool error its HTTP status (`vtis_error` / `mitre_error`); always the raw shape of `/vtis` and `/mitre_attack` (`raw_vtis` / `raw_mitre`: HTTP status or error kind, `shape`, top-level key names, the first row's key names) | `src/vmray/api/samples.ts` (`mitreRows`), `analysis-reads.ts` (`vtiRows`), `normalizeVti` / `normalizeMitre` in `src/tools/shared/analysis-state.ts`, `sample-lists.ts`, `reports.ts` |
 | L15 | list capabilities of `GET /rest/sample` and `GET /rest/submission`: which cursor spelling is accepted AND honoured, whether `_order=desc` is accepted and returns descending ids | raw GETs (≤ 4 per list, 2-3 rows each): page one ascending, then `_last_id=<first id>`, `_min_id=<first id + 1>`, `_order=desc`; facts per list: `asc_ids`, and for `last_id` / `min_id` / `order_desc` `{ accepted, honoured, ids }` or `{ accepted: false, error_kind, status }` | `listBounded()` in `src/vmray/api/paging.ts`: the tools learn the same at run time (cursor fallback, newest-first check); `differs` = no cursor at all on a list: page two of that list answers `unsupported` |
+| L16 | the cache stores a finished object and serves it back | `get_analysis { fresh: true }` then `get_analysis` on the L11 analysis; facts `first_source` / `second_source` (`live` then `cache`), `first_ms` / `second_ms`, `finished_by`, `verdict_final` (skipped when no analysis is judged finished or `VMRAY_MCP_CACHE_TTL_SEC=0`) | the cacheability rule in `src/cache/cache.ts` and `readThrough()` in `src/tools/shared/sample-state.ts`; `differs` with `second_source: live` = the object was not stored (judged not final, or the store refused it) |
 
 ## Recorded runs
 
@@ -77,6 +78,19 @@ accepts `_order=desc` AND returns descending ids (checked on every unverified re
 `unsupported`, remembered). `_order=desc` is not seen in any client code: L15 `order_desc` says whether this
 deployment offers it.
 
+### 2026-12-15, VMRay Platform 2026.4.0, second production run (image from f33ab4a)
+
+| id | outcome | facts / reading | what changed in the code |
+|---|---|---|---|
+| L3 | as_built | `cursor_form: "min_id"`, `after_id_continues: true` | — (the `_min_id` fallback of the first run's fix works) |
+| L8 | **differs** | `analyses: 1`, `job_status_words: []`, `job_status_missing: 1`, `record_job_status: null`; status-like keys on the list row AND the record: only `analysis_ioc_aggregation_state`, `analysis_lock_status`, `analysis_mitre_attack_aggregation_state` (strings); `analysis_tags: "array"`, analyzers `["vmray_web"]`. So 2026.4.0 has NO analysis job status anywhere: every analysis read "unknown", nothing analysis-derived was ever cached (the server's store: 0 objects, 0 % hits) and L11-L13 never ran | one finish rule, `judgeAnalysisFinal` (`src/tools/shared/analysis-state.ts`): own status word when present (unchanged); else final only with a finished parent submission + a result field + no aggregation naming work in progress; else not final, never cached. The same evidence BaitBox's sandbox integration relies on (it never reads an analysis status: it waits for `submission_finished`, then reads the analyses). L8 now reports every key name of the record, the parent submission's flag, the state words and which rule judged it. UNVERIFIED until the next run: that the record carries `analysis_submission_id` and a result field, and the words of the two aggregation states |
+| L7, L9 | skipped | no URL sample / no running submission listed | — |
+| L11-L13 | skipped | "no finished analysis listed" (see L8; the old fallback "analyses of a finished submission" found none either: the listed submission's own analysis list was apparently empty, fact `analyses_of_finished_submission` added) | they now take an analysis the L8 rule judged finished; `picked_by` names the rule |
+| L14 | as_built | `vtis: 1`, `mitre: 0`; raw `/vtis` = object `{ status, threat_indicators }` (rows: `analysis_ids, category, classifications, id, operation, score`); raw `/mitre_attack` = object `{ mitre_attack_techniques, status }` | — (the object-or-array read of the first run's fix is right; the MITRE row shape is still unseen: 0 rows) |
+| L15 | as_built | `/rest/sample`: `_last_id` refused (400), `_min_id` accepted and honoured, `_order=desc` accepted and honoured (descending ids). `/rest/submission`: `_last_id` accepted and honoured, `_min_id` accepted and honoured, `_order=desc` accepted and honoured | newest first is proven on this version for both lists (docs and tool texts no longer call it unverified there); the runtime check per endpoint stays for other versions |
+| L16 | (new) | — | the cache end to end, added for the next run |
+| store | — | SQLite healthy (WAL, schema 1, 17 indexes), `cache_objects` 0, cache answered 0 % (only lists and quota had been called, both never cached; and with L8 no analysis could ever be stored) | see L8 / L16 |
+
 ## Manual items (spend quota or change state)
 
 | id | assumption | what to do | what to look at | adjust if it differs |
@@ -91,10 +105,14 @@ deployment offers it.
 
 ## Also unverified, not checked by anything
 
-- Ordering of every list without `_order=asc` (the tools always send it). `_order=desc`: probed by L15, checked by
-  the tools on every reply until verified per endpoint; the meaning of a cursor combined with `_order=desc` is
-  unknown, so newest first is one page only.
+- Ordering of every list without `_order=asc` (the tools always send it). `_order=desc`: honoured by `/rest/sample`
+  and `/rest/submission` on 2026.4.0 (L15); still checked by the tools on every reply until verified per endpoint
+  (other versions may differ); the meaning of a cursor combined with `_order=desc` is unknown, so newest first is
+  one page only.
 - `_min_id` (the fallback cursor) on lists other than `/rest/sample` and `/rest/submission`: L15 covers those two.
+- The analysis finish rule without a job status (L8): which result field 2026.4.0 records carry, the
+  `*_aggregation_state` words (only words naming work in progress hold an analysis back; any other word is
+  accepted), and whether a submission can read `submission_finished: true` while one of its analyses still changes.
 - `GET /rest/continuation/{id}` behaviour beyond the first hop (`listBounded` follows at most 3 requests).
 - Range filters on `created` (`/rest/sample/created/{a}~{b}`): not built.
 - `GET /rest/analysis/{id}/archive/screenshots` (≥ 2023.4): not built.
