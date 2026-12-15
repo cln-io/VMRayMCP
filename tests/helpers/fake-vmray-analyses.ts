@@ -90,6 +90,11 @@ const LIST_IDS = Array.from({ length: 45 }, (_, i) => 6001 + i);
 const lastSeg = (req: FakeRequest): number => Number(req.path.split('/').pop());
 
 export function installAnalysesRoutes(fake: FakeVmray): void {
+  // FakeVmray's defaults for /rest/sample/{id}/iocs|vtis|mitre_attack are registered AFTER /rest/sample/:type/:hash,
+  // which also matches them (hash = "iocs"): re-declare them as overrides so they are reachable. Same shapes.
+  fake.route('GET', '/rest/sample/:id/iocs', () => ok({ domains: [{ id: 1, ioc: 'c2.example.test', verdict: 'malicious', severity: 'malicious', type: 'domain', analysis_ids: [9101] }] }));
+  fake.route('GET', '/rest/sample/:id/vtis', () => ok([{ id: 1, category: 'Network Connection', operation: 'Connects to remote host', score: 4, classifications: ['Downloader'], analysis_ids: [9101] }]));
+  fake.route('GET', '/rest/sample/:id/mitre_attack', () => ok([{ technique_id: 'T1566.001', technique_name: 'Spearphishing Attachment', tactic_id: 'TA0001', tactic_name: 'Initial Access', analysis_ids: [9101] }]));
   fake.route('GET', '/rest/analysis/:id', req => {
     const a = ANALYSES[lastSeg(req)];
     return a ? ok(a) : REPLIES.notFoundEnvelope();
