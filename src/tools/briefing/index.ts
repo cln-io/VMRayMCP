@@ -4,7 +4,9 @@
  */
 import type { AnyTool } from '../../mcp/registry.js';
 import { getDocumentation } from './get-documentation.js';
+import { getSkills } from './get-skills.js';
 
 export const TOOLS: readonly AnyTool[] = [
   getDocumentation,
+  getSkills,
 ];

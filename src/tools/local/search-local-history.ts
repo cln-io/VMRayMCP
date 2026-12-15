@@ -30,7 +30,7 @@ export const searchLocalHistory = defineTool({
     sample_id: z.number().int().positive().max(2 ** 53 - 1).optional().describe('VMRay sample id.'),
     sha256: z.string().trim().length(64).optional().describe('sha256 of the file (64 hex). The history indexes sha256 only.'),
     actor: z.string().trim().min(1).max(100).optional().describe('Username of whoever made the call.'),
-    tool: z.string().trim().regex(/^[a-z][a-z0-9_]{1,63}$/).optional().describe('Tool name, e.g. get_sample or submit_url.'),
+    tool: z.string().trim().regex(/^[a-z][a-z0-9_]{1,63}$/).optional().describe('Tool name, e.g. get_sample.'),
     action: z.enum(['fetch', 'submit', 'manage']).optional().describe('fetch = a read, submit = a submission, manage = a tag/delete change.'),
     object_type: z.enum(['sample', 'submission', 'analysis', 'quota', 'other']).optional(),
     verdict: z.enum(['malicious', 'suspicious', 'clean', 'unknown']).optional().describe('Verdict recorded at the time of the call.'),

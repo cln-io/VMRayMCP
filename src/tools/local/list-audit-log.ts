@@ -27,7 +27,7 @@ export const listAuditLog = defineTool({
     + '(admins), tool, group, outcome, since / until (ISO). Newest first; limit ≤ 100; older rows with `next` (before_id).',
   input: z.object({
     actor: z.string().trim().min(1).max(100).optional().describe('Username (audit admins only; others always see their own rows).'),
-    tool: z.string().trim().regex(/^[a-z][a-z0-9_]{1,63}$/).optional().describe('Tool name, e.g. submit_url.'),
+    tool: z.string().trim().regex(/^[a-z][a-z0-9_]{1,63}$/).optional().describe('Tool name (as listed in the audit rows).'),
     group: z.enum(GROUP_NAMES as [string, ...string[]]).optional().describe('Tool group, e.g. submit, tags, delete.'),
     outcome: z.enum(['attempt', 'ok', 'error', 'refused']).optional(),
     since: isoTime('Rows at or after this time'),
