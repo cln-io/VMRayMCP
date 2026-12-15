@@ -6,3 +6,4 @@ coverage/
 *.db
 *.db-*
 .claude/worktrees/
+scripts/smoke/.work/

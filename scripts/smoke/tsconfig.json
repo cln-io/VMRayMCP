@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../..",
+    "outDir": "./.work/build",
+    "noEmit": false,
+    "sourceMap": false
+  },
+  "include": ["fake-vmray-server.ts", "fake-idp-server.ts"],
+  "exclude": []
+}

@@ -19,7 +19,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "verify": "npm run typecheck && npm run lint && npm test",
     "gen:groups": "tsx scripts/gen-groups.ts",
-    "live-check": "tsx src/live-check.ts"
+    "live-check": "tsx src/live-check.ts",
+    "smoke": "tsx scripts/smoke/smoke.ts"
   },
   "license": "UNLICENSED",
   "dependencies": {
