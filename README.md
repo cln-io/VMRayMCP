@@ -10,6 +10,8 @@
 
 <p align="center"><b>Ask your malware sandbox a question. Get the verdict and the evidence back.</b></p>
 
+<p align="center"><a href="https://cln.io/blog/vmray-mcp-ask-your-malware-sandbox-a-question/">Read the blog post</a></p>
+
 VMRay MCP connects chatbots and AI agents to your **VMRay** sandbox through the Model Context Protocol. An analyst
 types "is this hash malicious?" and the assistant looks up the sample, reads the verdict, the behaviour findings,
 the IOCs and the screenshots, and answers in plain words.
