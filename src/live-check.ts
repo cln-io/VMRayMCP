@@ -20,6 +20,7 @@ import { GROUP_NAMES, TOOL_GROUPS } from './groups.js';
 import type { Caller } from './mcp/auth.js';
 import type { ServerDeps } from './mcp/registry.js';
 import { inProcessRpc } from './selftest.js';
+import { analysisVtisCapability } from './vmray/api/analysis-reads.js';
 import { listCapabilities } from './vmray/api/paging.js';
 import { setLogSink, type LogSink } from './log.js';
 import { analysisFinished, judgeAnalysisFinal } from './tools/shared/analysis-state.js';
@@ -230,31 +231,58 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
   const isDone = (a: Json): boolean => a.finished === true;
   const finishedAnalysis = pool.find(isDone);
   const pickedBy = finishedAnalysis ? finishedAnalysis.finished_by ?? 'unknown' : undefined;
+  let summaryVtis: number | null = null;
   if (!finishedAnalysis) add('L11', 'skipped', { note: 'no finished analysis listed' });
   else {
     const s = await tool('get_analysis_summary', { analysis_id: finishedAnalysis.analysis_id, limit: 1 });
     if (!s.ok) failed('L11', s);
     else {
       const totals = Object.fromEntries(['vtis', 'mitre', 'network', 'files', 'processes', 'remarks'].map(k => [k, s.json[k]?.total ?? null]));
+      summaryVtis = typeof totals.vtis === 'number' ? totals.vtis : null;
       const overviewVerdict = word(s.json.overview?.verdict);
       add('L11', overviewVerdict && overviewVerdict !== 'unknown' ? 'as_built' : 'differs', { picked_by: pickedBy, summary_version: s.json.summary_version ?? null, analyzer: word(finishedAnalysis.analyzer), overview_verdict: overviewVerdict, section_totals: totals });
     }
-    const f = await tool('get_analysis_file', { analysis_id: finishedAnalysis.analysis_id, path: 'additional/vti_result.json', limit: 1 });
-    add('L12', f.ok ? 'as_built' : f.json.error === 'not_found' ? 'differs' : 'error', { picked_by: pickedBy, vti_result: f.ok ? 'readable' : f.json.error });
   }
-  if (!finishedAnalysis) add('L12', 'skipped', { note: 'no finished analysis listed' });
 
-  // L13 screenshots: archive layout of a dynamic and a web analysis
+  // L12 the VTIs of ONE analysis. 2026.4.0 (third run): the archive file additional/vti_result.json answered not_found
+  // for a web analysis whose summary counts 1 VTI. get_sample_vtis { analysis_id } reads GET /rest/analysis/{id}/vtis
+  // (vendor code only), and where that 404s for an existing analysis the sample's /vtis filtered by analysis_ids
+  // (fact vti_source). Raw facts: the per-analysis route's HTTP status / shape, the archive file's presence.
+  if (!finishedAnalysis) add('L12', 'skipped', { note: 'no finished analysis listed' });
+  else {
+    const aid = finishedAnalysis.analysis_id as number;
+    const route = await raw(`/rest/analysis/${aid}/vtis`);
+    const v = await tool('get_sample_vtis', { analysis_id: aid, limit: 1, fresh: true });
+    const f = await tool('get_analysis_file', { analysis_id: aid, path: 'additional/vti_result.json', limit: 1 });
+    const total = v.ok && typeof v.json.total === 'number' ? v.json.total as number : null;
+    const short = summaryVtis !== null && summaryVtis > 0 && total === 0;
+    add('L12', !v.ok ? (v.json.error === 'not_found' || v.json.error === 'upstream_unavailable' ? 'differs' : 'error') : short ? 'differs' : 'as_built', {
+      picked_by: pickedBy, analyzer: word(finishedAnalysis.analyzer), vti_source: v.ok ? v.json.vti_source ?? null : undefined, vtis: v.ok ? total : v.json.error,
+      summary_vtis: summaryVtis, analysis_vtis_route: 'error' in route ? { error_kind: route.error, status: route.status } : { status: 200, shape: typeOf(route.data), keys: keysOf(route.data) },
+      analysis_vtis_capability: analysisVtisCapability(), vti_result_file: f.ok ? 'readable' : f.json.error,
+      note: short ? 'the summary counts VTIs but the per-analysis read found none (rows without this analysis id in analysis_ids?)' : undefined,
+    });
+  }
+
+  // L13 screenshots: archive layout of a dynamic and a web analysis. Members that are not frames are never read; their
+  // NAME SHAPES (digits / hex replaced, odd segments masked, never content) show what the archive holds.
   const shotOf = async (a: Json | undefined): Promise<Record<string, unknown> | string> => {
     if (!a) return 'none listed';
     const r = await tool('list_analysis_screenshots', { analysis_id: a.analysis_id, limit: 1 });
-    return r.ok ? { available: r.json.available, total: r.json.total ?? 0, readable: r.json.readable ?? 0, ignored_entries: r.json.ignored_entries ?? 0 } : String(r.json.error);
+    if (!r.ok) return String(r.json.error);
+    const shapes = Array.isArray(r.json.ignored_shapes) ? (r.json.ignored_shapes as Json[]).map(x => ({ shape: String(x.shape).slice(0, 120), count: x.count })) : undefined;
+    return { analysis_id: a.analysis_id, available: r.json.available, total: r.json.total ?? 0, readable: r.json.readable ?? 0, ignored_entries: r.json.ignored_entries ?? 0, ...(shapes?.length ? { ignored_shapes: shapes } : {}) };
   };
-  const dyn = await shotOf(pool.find(a => a.analyzer === 'vmray' && isDone(a)));
-  const web = await shotOf(pool.find(a => a.analyzer === 'vmray_web' && isDone(a)));
+  const dynA = pool.find(a => a.analyzer === 'vmray' && isDone(a));
+  const webA = pool.find(a => a.analyzer === 'vmray_web' && isDone(a));
+  const dyn = await shotOf(dynA);
+  const web = await shotOf(webA);
   /** A listed analysis whose archive is there but holds no frame = the layout differs (web analyses are the suspect). */
   const framesOk = (x: Record<string, unknown> | string): boolean => x === 'none listed' || (typeof x !== 'string' && (x.available === false || (x.total as number) > 0));
-  add('L13', dyn === 'none listed' && web === 'none listed' ? 'skipped' : framesOk(dyn) && framesOk(web) ? 'as_built' : 'differs', { picked_by: pickedBy, dynamic: dyn, web });
+  const seenAnalyzers = [...new Set(pool.filter(isDone).map(a => word(a.analyzer)))];
+  // no dynamic analysis among the finished ones is not a finding: the account ran web (or static) analyses only
+  const l13Note = dyn === 'none listed' && web !== 'none listed' ? `no finished dynamic (vmray) analysis listed (finished analyzers: ${seenAnalyzers.join(', ') || 'none'}); judged on the web analysis only` : undefined;
+  add('L13', dyn === 'none listed' && web === 'none listed' ? 'skipped' : framesOk(dyn) && framesOk(web) ? 'as_built' : 'differs', { picked_by: pickedBy, dynamic: dyn, web, note: l13Note });
 
   // L14 per-sample reads on a finished sample. 2026.4.0: /vtis and /mitre_attack answered upstream_unavailable while
   // /threat_names worked; both are now read as object-or-array. The raw facts (HTTP status, error kind, data shape,

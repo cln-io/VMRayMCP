@@ -38,7 +38,7 @@ take `fresh: true` and say `source` / `fetched_at`.
 | `list_analyses` | read | `GET /rest/analysis/sample/{id}`, `GET /rest/analysis/submission/{id}` | V | `analysis_user_email` never carried; not cached |
 | `get_analysis` | read | `GET /rest/analysis/{id}` | V | cached only when finished: its job status, or (no status, VMRay 2026.4.0) a finished parent submission + a result field |
 | `get_jobs` | read | `GET /rest/job/{id}`, `/rest/job/sample/{id}`, `/rest/job/submission/{id}` | V | "No such element" = nothing running, not an error; never cached |
-| `get_sample_vtis` | read | `GET /rest/sample/{id}/vtis` (fallback `/threat_indicators`), `GET /rest/analysis/{id}/vtis` | O / V | paged locally |
+| `get_sample_vtis` | read | `GET /rest/sample/{id}/vtis` (fallback `/threat_indicators`), `GET /rest/analysis/{id}/vtis` (404 for an existing analysis → the sample's `/vtis` rows naming it, remembered per process; `vti_source`) | O / V | paged locally |
 | `get_sample_iocs` | read | `GET /rest/sample/{id}/iocs[?all_artifacts=true]` | O / V | paged per category, verdict filter applied locally |
 | `get_sample_mitre` | read | `GET /rest/sample/{id}/mitre_attack` | O | |
 | `get_reputation` | read | `GET /rest/reputation_lookup/submission/{id}`, `/sample/{id}` | V (submission) / T (sample) | never cached |

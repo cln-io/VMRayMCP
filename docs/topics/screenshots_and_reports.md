@@ -16,6 +16,8 @@ dropped: those are live malware and are not available through these tools.
    `next` is the exact call for the rest. Frames that are not PNG/JPEG, too large, encrypted or damaged are listed
    under `skipped` with the reason, never returned.
 - `available: false` = VMRay has no screenshots for that analysis (or the id is unknown: check `get_analysis`).
+- `ignored_entries` / `ignored_shapes`: archive members that are not frames (never read), with their name patterns
+  (digits shown as `<n>`); `total: 0` with ignored entries = the archive is laid out differently: open `web_url`.
 
 ## Report files
 `get_analysis_file { analysis_id, path }` reads one report file out of the analysis archive. Only these paths:
@@ -24,7 +26,9 @@ dropped: those are live malware and are not available through these tools.
 - JSON: first call without `section` to see the top-level keys and their sizes; then `section: "<key>"` or a
   dotted path like `section: "a.b"`; arrays are paged with `offset` / `limit`.
 - XML: 12 000 characters per call from `offset`; `next_offset` continues.
-- `not_found` = the analysis has no such file (or the analysis id is unknown: check `get_analysis`).
+- `not_found` = the analysis has no such file (or the analysis id is unknown: check `get_analysis`). A web analysis
+  may have no `vti_result.json`; its VTIs come from `get_sample_vtis { analysis_id }` (`vti_source` says whether
+  VMRay's per-analysis read or the sample's VTIs naming that analysis served them).
 
 ## PDF report
 `get_sample_report { sample_id }` checks the PDF report VMRay generated: `available`, `bytes`, `sha256`. The PDF is

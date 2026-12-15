@@ -5,8 +5,9 @@ import { log, setLogSink } from '../src/log.js';
 import { TOOL_GROUPS } from '../src/groups.js';
 import { startHarness, type Harness } from './helpers/app.js';
 import { analysisRecord, installAnalysesRoutes, pagedIds } from './helpers/fake-vmray-analyses.js';
-import { ok } from './helpers/fake-vmray.js';
-import { installMediaRoutes } from './helpers/fake-vmray-media.js';
+import { ok, REPLIES } from './helpers/fake-vmray.js';
+import { buildZip, fakePng, installMediaRoutes, zipReply } from './helpers/fake-vmray-media.js';
+import { resetAnalysisVtisRoute } from '../src/vmray/api/analysis-reads.js';
 import { installSampleWorld } from './helpers/fake-vmray-samples.js';
 
 let h: Harness;
@@ -80,6 +81,63 @@ describe('live check', () => {
       expect(items.find(i => i.id === 'L16')).toMatchObject({ outcome: 'as_built', facts: { finished_by: 'submission_finished', first_source: 'live', second_source: 'cache' } });
     } finally {
       h.fake.reset();
+    }
+  });
+
+  /** The third production run's world (2026.4.0): web analyses only, no job status, no /rest/analysis/{id}/vtis, no
+   * additional/vti_result.json, /rest/sample/{id}/vtis an object; the screenshot archive as `archive`. */
+  const webWorld = (archive: Buffer): void => {
+    const rec = (id: number): Record<string, unknown> => {
+      const r: Record<string, unknown> = { ...analysisRecord(id, 1101, 'finished', { analysis_analyzer_name: 'vmray_web' }), analysis_ioc_aggregation_state: 'done' };
+      delete r.analysis_job_status;
+      return r;
+    };
+    h.fake.route('GET', '/rest/analysis/:id', req => ok(rec(Number(req.path.split('/').pop()))));
+    h.fake.route('GET', '/rest/analysis/sample/:id', req => pagedIds(req, [9101], rec));
+    h.fake.route('GET', '/rest/analysis/:id/vtis', () => REPLIES.notFoundEnvelope());
+    h.fake.route('GET', '/rest/sample/:id/vtis', () => ok({ status: 'ok', threat_indicators: [{ id: 1, category: 'Phishing', operation: 'Shows a login form', score: 3, analysis_ids: [9101] }, { id: 2, category: 'Other', operation: 'x', score: 5, analysis_ids: [9999] }] }));
+    h.fake.route('GET', '/rest/analysis/:id/archive/:dir/:file', () => REPLIES.notFoundEnvelope());
+    h.fake.route('GET', '/rest/analysis/:id/archive', () => zipReply(archive));
+  };
+
+  it('2026.4.0 web analysis: L12 reads the analysis\'s VTIs from the sample\'s /vtis, L13 reads frames named screen_<n>.png', async () => {
+    webWorld(buildZip([
+      { name: 'screenshots/index.log', data: Buffer.from('2026-01-01T10:00:01|10|md5=x,sha1=y,sha256=z|screen_1.png\n') },
+      { name: 'screenshots/screen_1.png', data: fakePng(1) }, { name: 'screenshots/screen_2.png', data: fakePng(2) },
+      { name: 'screenshots/page_7f3a9c21d4e5.html', data: Buffer.from('<html>never read</html>') },
+    ]));
+    try {
+      const items = await runLiveCheck({ ...h.deps, config: readOnlyConfig(h.config) });
+      expect(items.find(i => i.id === 'L12')).toMatchObject({ outcome: 'as_built', facts: {
+        picked_by: 'submission_finished', analyzer: 'vmray_web', vti_source: 'sample_vtis_filtered', vtis: 1,
+        analysis_vtis_route: { error_kind: 'not_found', status: 404 }, analysis_vtis_capability: 'absent', vti_result_file: 'not_found',
+      } });
+      const l13 = items.find(i => i.id === 'L13')!;
+      expect(l13).toMatchObject({ outcome: 'as_built', facts: { dynamic: 'none listed', web: { available: true, total: 2, readable: 2, ignored_entries: 1, ignored_shapes: [{ shape: 'screenshots/page_<hex>.html', count: 1 }] } } });
+      expect(String(l13.facts.note)).toContain('no finished dynamic (vmray) analysis listed (finished analyzers: vmray_web)');
+      expect(JSON.stringify(items)).not.toContain('7f3a9c21d4e5');
+    } finally {
+      h.fake.reset(); resetAnalysisVtisRoute();
+    }
+  });
+
+  it('a web archive without a frame the reader knows is differs, with the name shapes of what it ignored (never names or content)', async () => {
+    webWorld(buildZip([
+      ...Array.from({ length: 9 }, (_, i) => ({ name: `screenshots/capture/${1000 + i}.webp`, data: Buffer.from('RIFF....WEBP') })),
+      { name: 'screenshots/index.txt', data: Buffer.from('secret-ish content') },
+      { name: 'screenshots/Invoice Q4 (final).pdf', data: Buffer.from('%PDF') },
+    ]));
+    try {
+      const items = await runLiveCheck({ ...h.deps, config: readOnlyConfig(h.config) });
+      const l13 = items.find(i => i.id === 'L13')!;
+      expect(l13).toMatchObject({ outcome: 'differs', facts: { web: { available: true, total: 0, ignored_entries: 11, ignored_shapes: [
+        { shape: 'screenshots/capture/<n>.webp', count: 9 }, { shape: 'screenshots/<name>.pdf', count: 1 }, { shape: 'screenshots/index.txt', count: 1 },
+      ] } } });
+      const text = JSON.stringify(l13);
+      expect(text).not.toContain('Invoice');
+      expect(text).not.toContain('secret-ish');
+    } finally {
+      h.fake.reset(); resetAnalysisVtisRoute();
     }
   });
 
