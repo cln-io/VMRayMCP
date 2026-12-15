@@ -27,10 +27,37 @@ export function stripEchoes(message: string, echoes: readonly string[]): string 
   return text;
 }
 
-/** Quota wording in VMRay's message (after echo stripping), and the pool it names. */
+/** Shortest echo prefix that counts as "an echo was cut off at the end of the text". */
+export const CUT_ECHO_MIN = 16;
+
+/**
+ * True when the text ENDS with a prefix (≥ CUT_ECHO_MIN chars) of some spelling of an echo that is not complete
+ * there: the message was cut inside an echo (by VMRay or a byte cap), so the remainder cannot be stripped.
+ */
+export function endsInCutEcho(message: string, echoes: readonly string[]): boolean {
+  const tail = message.trimEnd();
+  for (const echo of echoes) {
+    if (!echo) continue;
+    for (const s of spellings(echo)) {
+      if (s.length <= CUT_ECHO_MIN) continue;
+      for (let n = Math.min(s.length - 1, tail.length); n >= CUT_ECHO_MIN; n--) {
+        if (tail.endsWith(s.slice(0, n))) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Quota wording in VMRay's message (after echo stripping), and the pool it names.
+ * MUST be called on the FULL, untruncated message (truncate only the copy kept for display). Fails closed:
+ * a message ending in a cut echo is never a quota refusal.
+ */
 export function quotaPhrase(message: string | undefined, echoes: readonly string[] = []): { quota: boolean; pool: 'api_key' | 'license' | 'unknown' } {
   if (!message) return { quota: false, pool: 'unknown' };
   const text = stripEchoes(message, echoes);
+  // Whole echoes are gone; what is left at the end may still be a cut one (its rest unstrippable)
+  if (endsInCutEcho(text, echoes)) return { quota: false, pool: 'unknown' };
   if (!QUOTA_PHRASES.test(text)) return { quota: false, pool: 'unknown' };
   const pool = /api[ _-]?key/i.test(text) ? 'api_key' : /licen[cs]e/i.test(text) ? 'license' : 'unknown';
   return { quota: true, pool };

@@ -25,6 +25,8 @@ import { createTokenVerifier, groupRefusal, McpAuthError, wwwAuthenticate, type 
 import { RateLimiter } from './rate-limit.js';
 import type { AnyTool, ServerDeps } from './registry.js';
 import { createMcpServer, SERVER_TITLE } from './server.js';
+import { validateTools } from './registry.js';
+import { ALL_TOOLS } from '../tools/index.js';
 
 export const MCP_PATH = '/mcp';
 export const METADATA_PATH = '/.well-known/oauth-protected-resource';
@@ -115,6 +117,8 @@ export interface McpHandle {
 export function registerMcp(app: express.Application, deps: ServerDeps, opts: McpOptions = {}): McpHandle {
   const config: Config = deps.config;
   const cfg = config.mcp;
+  // Fail closed at startup: a tool naming an unknown group (or a wrong kind) never serves
+  validateTools(opts.tools ?? ALL_TOOLS);
   if (config.errors.length) {
     log.app.error('MCP endpoint NOT available, /mcp answers 503', { problems: config.errors });
     const unavailable = (_req: Request, res: Response): void => {

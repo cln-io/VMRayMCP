@@ -52,8 +52,10 @@ export async function submitSample(vm: Vmray, target: SubmitTarget, opts: Submit
     .filter((s): s is { submission_id: number } => s.submission_id !== null);
   if (!samples.length || !submissions.length) {
     const msgs = (Array.isArray(d.errors) ? d.errors : []).map(obj).map(e => str(e?.error_msg)).filter((m): m is string => !!m);
-    const joined = msgs.join('; ').slice(0, 1000);
-    const q = quotaPhrase(joined, echoes);
+    // Classify the FULL text (echo stripping needs whole echoes); truncate only the display copy afterwards
+    const full = msgs.join('; ');
+    const q = quotaPhrase(full, echoes);
+    const joined = full.slice(0, 1000);
     if (q.quota) throw new VmrayError('quota', 'VMRay refused the submission: quota (in-body error)', { status: 200, pool: q.pool, endpoint: 'POST sample/submit', vmrayMessage: joined });
     throw new VmrayError('rejected', msgs.length ? 'VMRay rejected the submission (in-body error)' : 'VMRay accepted the request but returned no sample or submission', {
       status: 200, endpoint: 'POST sample/submit', transient: false, ...(joined ? { vmrayMessage: joined } : {}),

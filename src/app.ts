@@ -6,7 +6,7 @@ import express from 'express';
 import { buildInfo } from './build-info.js';
 import { registerMcp, stripIdentityHeaders, type McpHandle, type McpOptions } from './mcp/endpoint.js';
 import type { ServerDeps } from './mcp/registry.js';
-import { selftestHandler } from './selftest.js';
+import { groupReport, selftestHandler } from './selftest.js';
 
 export interface App {
   app: express.Application;
@@ -21,7 +21,7 @@ export function createApp(deps: ServerDeps, opts: McpOptions = {}): App {
 
   app.get('/healthz', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ status: 'ok', ...buildInfo(), mcp_configured: deps.config.errors.length === 0 });
+    res.json({ status: 'ok', ...buildInfo(), mcp_configured: deps.config.errors.length === 0, ...groupReport(deps.config.features) });
   });
   app.get('/selftest', selftestHandler(deps));
 

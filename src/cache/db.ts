@@ -53,6 +53,7 @@ const MIGRATIONS: Record<number, string> = {
       actor_sub   TEXT NOT NULL,
       tool        TEXT NOT NULL,
       kind        TEXT NOT NULL,
+      tool_group  TEXT NOT NULL,
       args_digest TEXT NOT NULL,
       outcome     TEXT NOT NULL,
       code        TEXT,

@@ -1,20 +1,21 @@
 /**
  * The tool registry: the ONE place that turns tool definitions into McpServer tools.
  *
- * Per server (= per request, per caller): a tool is registered only when the caller may use its kind
- * (callerMay: submit/manage need their enable flag, and their scope/group when configured). A tool that is not
- * registered is absent from tools/list.
+ * Per server (= per request, per caller): a tool is registered only when the caller may use its GROUP
+ * (callerMay: the group's VMRAY_MCP_ENABLE_<GROUP> switch, plus its scope / user group when configured;
+ * src/groups.ts). A tool that is not registered is absent from tools/list.
  *
  * Per call it: refuses a non-read call without `confirm: true` (`confirmation_required`; the registry adds the
  * `confirm` argument itself), clamps `limit`, bounds the wall-clock time with an AbortSignal that reaches every
  * VMRay request (ctx.vmray is bound to it), maps every failure to the closed error vocabulary (errors.ts), keeps
  * the reply within the byte budget (reply.ts fitBudget, last resort), writes one `audit` log line for EVERY call
- * and one audit-table row for every NON-read call (arguments only as a digest), and fills the request trace for
+ * and one audit-table row for every NON-read call (and every call of an audited group) (arguments only as a digest), and fills the request trace for
  * the access line.
  */
-import type { CallToolResult, McpServer, ContentBlock } from '@modelcontextprotocol/server';
+import type { CallToolResult, McpServer, ContentBlock, StandardSchemaWithJSON } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { AuditOutcome } from '../cache/audit.js';
+import { GROUP_NAMES, isToolGroup, TOOL_GROUPS, type GroupSpec, type ToolGroup, type ToolKind } from '../groups.js';
 import type { ObjectCache } from '../cache/cache.js';
 import type { HistoryEntryInput } from '../cache/history.js';
 import type { Store } from '../cache/index.js';
@@ -27,7 +28,7 @@ import { callerMay, type Caller, type McpTrace } from './auth.js';
 import { ARGUMENT_CODES, ERROR_CODES, fromVmrayError, isToolError, ToolError, type ErrorCode } from './errors.js';
 import { bytesOf, fitBudget, isContentReply, type ContentReply } from './reply.js';
 
-export type ToolKind = 'read' | 'submit' | 'manage';
+export type { ToolKind, ToolGroup } from '../groups.js';
 
 /** Allowed leading verbs of tool names (docs/CONTRACT.md §4). */
 export const TOOL_VERBS = ['get', 'list', 'search', 'submit', 'reanalyze', 'delete', 'add', 'remove', 'set', 'cancel', 'download'] as const;
@@ -71,8 +72,11 @@ export interface ToolDefinition<I extends z.ZodObject = z.ZodObject> {
   description: string;
   /** zod object of the arguments. Never declare `confirm` (the registry adds it to non-read tools). */
   input: I;
+  /** The tool group (src/groups.ts): decides whether the tool is registered for this deployment and caller. */
+  group: ToolGroup;
+  /** Must equal the group's kind (validateTools). */
   kind: ToolKind;
-  /** Deletes or irreversibly changes something (manage tools only). */
+  /** Deletes or irreversibly changes something (required, and only allowed, in a destructive group). */
   destructive?: boolean;
   /** Calling twice with the same arguments has no further effect (default: true for read tools). */
   idempotent?: boolean;
@@ -107,6 +111,10 @@ export function validateTools(tools: readonly AnyTool[]): void {
     if (!NAME_RE.test(t.name)) throw new Error(`tool name "${t.name}" must be snake_case starting with one of ${TOOL_VERBS.join(', ')}`);
     if (seen.has(t.name)) throw new Error(`tool name "${t.name}" is registered twice`);
     seen.add(t.name);
+    if (typeof t.group !== 'string' || !isToolGroup(t.group)) throw new Error(`tool ${t.name} names group "${String(t.group)}", which is not in TOOL_GROUPS (${GROUP_NAMES.join(', ')})`);
+    const spec: GroupSpec = TOOL_GROUPS[t.group];
+    if (t.kind !== spec.kind) throw new Error(`tool ${t.name} is kind ${t.kind} but group ${t.group} is kind ${spec.kind}`);
+    if (spec.destructive && !t.destructive) throw new Error(`tool ${t.name} is in destructive group ${t.group}: declare destructive: true`);
     const shape = (t.input as z.ZodObject).shape as Record<string, unknown>;
     if ('confirm' in shape) throw new Error(`tool ${t.name} declares "confirm": the registry adds it to non-read tools`);
     if (t.kind === 'read' && t.destructive) throw new Error(`read tool ${t.name} cannot be destructive`);
@@ -139,7 +147,22 @@ export interface RegisterBase {
 
 /** The tools this caller gets (after the enable/scope/group gates). */
 export function toolsFor(caller: Caller, tools: readonly AnyTool[], deps: ServerDeps): AnyTool[] {
-  return tools.filter(t => callerMay(t.kind, caller, deps.config.features));
+  return tools.filter(t => callerMay(t.group, caller, deps.config.features));
+}
+
+/**
+ * The schema handed to the SDK: the tool's real JSON Schema for tools/list, but a validator that accepts anything,
+ * so a schema violation reaches the registry and is answered in the contract's error shape (invalid_argument,
+ * audited) instead of the SDK's plain-text "Input validation error".
+ */
+function listedSchema(input: z.ZodType): StandardSchemaWithJSON<Record<string, unknown>, Record<string, unknown>> {
+  const std = (input as unknown as { '~standard': { jsonSchema: unknown } })['~standard'];
+  return { '~standard': { version: 1, vendor: 'vmray-mcp', validate: (value: unknown) => ({ value }), jsonSchema: std.jsonSchema } } as unknown as StandardSchemaWithJSON<Record<string, unknown>, Record<string, unknown>>;
+}
+
+/** A schema violation as one short sentence: field paths and zod's messages (which name types, never values). */
+export function describeIssues(error: z.ZodError): string {
+  return error.issues.slice(0, 5).map(i => `${i.path.length ? i.path.join('.') : 'arguments'}: ${i.message}`).join('; ').slice(0, 500);
 }
 
 export function registerTools(server: McpServer, tools: readonly AnyTool[], base: RegisterBase): void {
@@ -148,10 +171,10 @@ export function registerTools(server: McpServer, tools: readonly AnyTool[], base
 
   const audit = (def: AnyTool, args: unknown, outcome: AuditOutcome, ms: number, code?: string, detail?: Record<string, unknown> | null): void => {
     const digest = argsDigest(args);
-    log.audit.info('tool call', { tool: def.name, kind: def.kind, actor: caller.username, args_digest: digest, outcome, ...(code ? { code } : {}), ms });
-    if (def.kind === 'read') return;
+    log.audit.info('tool call', { tool: def.name, kind: def.kind, group: def.group, actor: caller.username, args_digest: digest, outcome, ...(code ? { code } : {}), ms });
+    if (def.kind === 'read' && !(TOOL_GROUPS[def.group] as GroupSpec).audit) return;
     try {
-      deps.store.audit.write({ actor: caller.username, actorSub: caller.sub, tool: def.name, kind: def.kind, argsDigest: digest, outcome, code: code ?? null, ms, detail: detail ?? null });
+      deps.store.audit.write({ actor: caller.username, actorSub: caller.sub, tool: def.name, kind: def.kind, group: def.group, argsDigest: digest, outcome, code: code ?? null, ms, detail: detail ?? null });
     } catch (e) {
       log.audit.error('audit row could not be written', { tool: def.name, error: e instanceof Error ? e.name : 'unknown' });
     }
@@ -162,7 +185,7 @@ export function registerTools(server: McpServer, tools: readonly AnyTool[], base
     server.registerTool(def.name, {
       title: def.title,
       description: def.description,
-      inputSchema: input,
+      inputSchema: listedSchema(input),
       annotations: {
         readOnlyHint: def.kind === 'read',
         destructiveHint: def.kind === 'read' ? false : !!def.destructive,
@@ -186,13 +209,16 @@ export function registerTools(server: McpServer, tools: readonly AnyTool[], base
 
       if (def.kind !== 'read') {
         // Re-checked per call: the tool list of this server was built for this caller, this is belt and braces
-        if (!callerMay(def.kind, caller, cfg.features)) return fail(new ToolError('forbidden', `${def.name} is not available to you`), 'refused');
+        if (!callerMay(def.group, caller, cfg.features)) return fail(new ToolError('forbidden', `${def.name} is not available to you`), 'refused');
         if (args.confirm !== true) {
           return fail(new ToolError('confirmation_required', `${def.name} changes VMRay state or spends quota: confirm with the user, then call again with confirm: true`), 'refused');
         }
         delete args.confirm;
       }
       if (def.limit) args.limit = clampLimit(args.limit, def.limit);
+      const parsed = def.input.safeParse(args);
+      if (!parsed.success) return fail(new ToolError('invalid_argument', describeIssues(parsed.error)), 'refused');
+      const validArgs = parsed.data as Record<string, unknown>;
 
       const timeoutMs = Math.min(def.timeoutMs ?? cfg.mcp.toolTimeoutMs, 600_000);
       const ac = new AbortController();
@@ -211,7 +237,7 @@ export function registerTools(server: McpServer, tools: readonly AnyTool[], base
       };
       try {
         const result = await Promise.race([
-          def.handler(ctx, args),
+          def.handler(ctx, validArgs),
           new Promise<never>((_, reject) => {
             timer = setTimeout(() => {
               ac.abort();

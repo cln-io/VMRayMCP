@@ -2,7 +2,7 @@
  * submit_url (reference SUBMIT tool): detonate a URL in VMRay. COSTS QUOTA.
  *
  * Copy this file's shape for new submit tools:
- *  - kind 'submit' (registered only with VMRAY_MCP_ENABLE_SUBMIT=true and the submit scope/group; the registry adds
+ *  - group 'submit' (registered only with VMRAY_MCP_ENABLE_SUBMIT=true and VMRAY_MCP_SCOPE_SUBMIT / _USER_GROUP_SUBMIT when set; the registry adds
  *    `confirm` and refuses without `confirm: true`, and writes the audit row);
  *  - a free pre-lookup returns the EXISTING sample instead of spending quota, unless `force: true`;
  *  - the submission goes through ctx.submitHold.admit() and is settled exactly once (try/finally);
@@ -13,7 +13,7 @@
  */
 import { z } from 'zod';
 import { ANALYZER_MODES } from '../../config.js';
-import { ToolError } from '../../mcp/errors.js';
+import { fromVmrayError, ToolError } from '../../mcp/errors.js';
 import { defineTool, type ToolContext } from '../../mcp/registry.js';
 import { parseVmrayTime } from '../../vmray/classify.js';
 import { VmrayError } from '../../vmray/errors.js';
@@ -62,6 +62,7 @@ export const submitUrl = defineTool({
     comment: z.string().max(200).optional().describe('Short note stored with the submission in VMRay.'),
     force: z.boolean().optional().describe('true = submit even when VMRay already knows this URL (spends quota again).'),
   }),
+  group: 'submit',
   kind: 'submit',
   idempotent: false,
   handler: async (ctx, args) => {
@@ -140,8 +141,14 @@ export const submitUrl = defineTool({
       };
     } catch (e) {
       if (!settled && e instanceof VmrayError) {
-        if (e.kind === 'quota') admission.settle({ kind: 'quota', pool: e.pool, resetAtMs: await quotaResetAt(ctx) });
-        else if (e.kind === 'rate_limited') admission.settle({ kind: 'rate_limited', retryAfterSec: e.retryAfterSec });
+        if (e.kind === 'quota') {
+          admission.settle({ kind: 'quota', pool: e.pool, resetAtMs: await quotaResetAt(ctx) });
+          settled = true;
+          // Tell the model when the hold this refusal armed ends (VMRay itself gives no time on a quota refusal)
+          const until = ctx.submitHold.state().until;
+          const wait = until ? Math.max(1, Math.ceil((Date.parse(until) - Date.now()) / 1000)) : undefined;
+          throw fromVmrayError(e, 'the submission', wait);
+        } else if (e.kind === 'rate_limited') admission.settle({ kind: 'rate_limited', retryAfterSec: e.retryAfterSec });
         else admission.settle({ kind: 'other' });
         settled = true;
       }

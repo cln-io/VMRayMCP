@@ -21,6 +21,7 @@ export const getSample = defineTool({
     hash: z.string().trim().min(32).max(64).optional().describe('md5 (32 hex), sha1 (40) or sha256 (64) of the file.'),
     fresh: z.boolean().optional().describe('true = ignore the local cache and read VMRay live.'),
   }),
+  group: 'samples',
   kind: 'read',
   handler: async (ctx, args) => {
     const ref = await resolveSampleRef(ctx, { sample_id: args.sample_id, hash: args.hash }, args.fresh === true);

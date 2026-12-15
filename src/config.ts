@@ -7,6 +7,7 @@
  *
  * The env var table lives in docs/CONTRACT.md §9 and .env.example; keep the three in step.
  */
+import { enableVar, GROUP_NAMES, isToolGroup, scopeVar, TOOL_GROUPS, userGroupVar, type ToolGroup } from './groups.js';
 import { getOAuthProtectedResourceMetadataUrl } from '@modelcontextprotocol/server';
 import { readSecret } from './secrets.js';
 
@@ -64,14 +65,15 @@ export interface VmrayConfig {
   userAgent: string;
 }
 
+export interface GroupGate {
+  enabled: boolean;
+  scope: string;
+  userGroup: string;
+}
+
 export interface FeatureConfig {
-  enableSubmit: boolean;
-  enableManage: boolean;
-  /** OAuth scope a caller needs for submit tools (empty = none beyond MCP_REQUIRED_SCOPE). */
-  submitScope: string;
-  submitGroup: string;
-  manageScope: string;
-  manageGroup: string;
+  /** Per tool group (src/groups.ts): switch, extra OAuth scope, extra identity-provider group ('' = none). */
+  groups: Record<ToolGroup, GroupGate>;
   /** max_recursive_samples sent when the caller gives none: THE quota lever (each child ≈ one report). */
   defaultMaxRecursiveSamples: number;
   /** Upper bound a caller may ask for. */
@@ -260,13 +262,17 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (/\s/.test(v)) errors.push(`${name} must be one scope name`);
     return v;
   };
+  // A switch for a group that does not exist (a typo, or a retired name) fails closed instead of being ignored
+  for (const name of Object.keys(env)) {
+    const m = /^VMRAY_MCP_(ENABLE|SCOPE|USER_GROUP)_([A-Z0-9_]+)$/.exec(name);
+    if (m && !isToolGroup(m[2].toLowerCase())) errors.push(`${name} names no tool group (groups: ${GROUP_NAMES.join(', ')})`);
+  }
   const features: FeatureConfig = {
-    enableSubmit: boolSetting(env, 'VMRAY_MCP_ENABLE_SUBMIT', false, errors),
-    enableManage: boolSetting(env, 'VMRAY_MCP_ENABLE_MANAGE', false, errors),
-    submitScope: scopeName('VMRAY_MCP_SUBMIT_SCOPE'),
-    submitGroup: (env.VMRAY_MCP_SUBMIT_GROUP ?? '').trim(),
-    manageScope: scopeName('VMRAY_MCP_MANAGE_SCOPE'),
-    manageGroup: (env.VMRAY_MCP_MANAGE_GROUP ?? '').trim(),
+    groups: Object.fromEntries(GROUP_NAMES.map(g => [g, {
+      enabled: boolSetting(env, enableVar(g), TOOL_GROUPS[g].default, errors),
+      scope: scopeName(scopeVar(g)),
+      userGroup: (env[userGroupVar(g)] ?? '').trim(),
+    }])) as Record<ToolGroup, GroupGate>,
     defaultMaxRecursiveSamples: Math.min(defRec, cap),
     maxRecursiveSamplesCap: cap,
     analyzerMode: (ANALYZER_MODES as readonly string[]).includes(mode) ? mode as AnalyzerMode : '',

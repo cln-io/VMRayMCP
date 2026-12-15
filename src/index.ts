@@ -10,9 +10,16 @@ import { readConfig } from './config.js';
 import { log } from './log.js';
 import { VmrayClient } from './vmray/client.js';
 import { SubmitHold } from './vmray/quota-hold.js';
+import { groupReport } from './selftest.js';
+import { validateTools } from './mcp/registry.js';
+import { ALL_TOOLS } from './tools/index.js';
+
+// A tool with an unknown group, a wrong kind or a bad name stops the process here (fail closed)
+validateTools(ALL_TOOLS);
 
 const config = readConfig(process.env);
 for (const w of config.warnings) log.app.warn(w);
+log.app.info('tool groups', groupReport(config.features));
 const store = openStore(config.cache);
 const client = new VmrayClient(config.vmray);
 const submitHold = new SubmitHold({ baseMs: config.features.quotaHoldBaseMs, maxMs: config.features.quotaMaxHoldMs, rateLimitMs: config.features.rateLimitHoldMs });
@@ -21,7 +28,7 @@ const { app, mcp } = createApp({ config, client, store, submitHold });
 const server = app.listen(config.port, () => {
   log.app.info('vmray-mcp listening', {
     port: config.port, ...buildInfo(), mcp_active: mcp.active,
-    vmray_api_key: config.vmray.apiKeySource, submit_enabled: config.features.enableSubmit, manage_enabled: config.features.enableManage,
+    vmray_api_key: config.vmray.apiKeySource, ...groupReport(config.features),
     db: config.cache.dbPath === ':memory:' ? 'memory' : 'file', cache_ttl_sec: config.cache.ttlSec, selftest: !!config.selftestToken,
   });
 });

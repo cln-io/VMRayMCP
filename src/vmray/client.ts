@@ -40,6 +40,11 @@ export interface VmrayReply<T> {
   readonly data: T;
   /** ISO time the reply was received. */
   readonly fetchedAt: string;
+  /**
+   * VMRay's top-level `continuation_id` of a list reply (more items: GET /rest/continuation/{id}), else null.
+   * List tools MUST follow it only within their own item/request ceiling (src/vmray/api/paging.ts).
+   */
+  readonly continuationId: string | null;
   readonly [verifiedBrand]: true;
 }
 
@@ -125,6 +130,11 @@ async function readCapped(body: ReadableStream<Uint8Array> | null, max: number, 
   return Buffer.concat(chunks, total);
 }
 
+function continuationOf(body: unknown): string | null {
+  const c = (body as { continuation_id?: unknown }).continuation_id;
+  return typeof c === 'number' || (typeof c === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(c)) ? String(c) : null;
+}
+
 function parseJson(buf: Buffer): unknown {
   try { return JSON.parse(buf.toString('utf8')); } catch { return undefined; }
 }
@@ -134,7 +144,9 @@ function vmrayErrorMsg(body: unknown): string | undefined {
   const b = body as Record<string, unknown>;
   if (b.result !== 'error') return undefined;
   const m = typeof b.error_msg === 'string' ? b.error_msg.trim() : '';
-  return m ? m.slice(0, 1000) : undefined;
+  // FULL text (bounded by the error-body byte cap): quota classification must see every echo whole.
+  // Only the copy kept for display (vmrayMessage) is truncated, AFTER classifying.
+  return m || undefined;
 }
 
 /**
@@ -199,8 +211,9 @@ export class VmrayClient {
     const endpoint = opts.endpoint ?? endpointLabel('GET', path);
     return this.withReadRetry(endpoint, signal, async () => {
       const buf = await this.send('GET', path, signal, { ...opts, endpoint }, 'application/json', undefined, opts.maxBytes ?? this.cfg.maxResponseBytes);
-      const data = requireVmrayData(parseJson(buf.bytes), shape, endpoint);
-      return { data, fetchedAt: buf.fetchedAt } as VmrayReply<ShapeOf<S>>;
+      const body = parseJson(buf.bytes);
+      const data = requireVmrayData(body, shape, endpoint);
+      return { data, fetchedAt: buf.fetchedAt, continuationId: continuationOf(body) } as VmrayReply<ShapeOf<S>>;
     });
   }
 
@@ -208,8 +221,9 @@ export class VmrayClient {
     const endpoint = opts.endpoint ?? endpointLabel('POST', path);
     // Never retried: the request may have reached VMRay and spent quota even when the reply was lost
     const buf = await this.send('POST', path, signal, { ...opts, endpoint }, 'application/json', form, opts.maxBytes ?? this.cfg.maxResponseBytes);
-    const data = requireVmrayData(parseJson(buf.bytes), 'object', endpoint);
-    return { data, fetchedAt: buf.fetchedAt } as VmrayReply<Record<string, unknown>>;
+    const body = parseJson(buf.bytes);
+    const data = requireVmrayData(body, 'object', endpoint);
+    return { data, fetchedAt: buf.fetchedAt, continuationId: continuationOf(body) } as VmrayReply<Record<string, unknown>>;
   }
 
   async getBinary(path: string, signal: AbortSignal, opts: BinaryOptions): Promise<BinaryReply> {
@@ -219,7 +233,7 @@ export class VmrayClient {
       // A JSON envelope on a binary endpoint is VMRay saying no (or a proxy saying something): never "the file"
       if (r.contentType.includes('json') && !opts.accept.includes('json')) {
         const msg = vmrayErrorMsg(parseJson(r.bytes));
-        throw new VmrayError(msg ? 'rejected' : 'not_envelope', msg ? 'VMRay answered an error instead of the file' : 'reply is JSON, not the requested file', { endpoint, ...(msg ? { vmrayMessage: msg } : {}) });
+        throw new VmrayError(msg ? 'rejected' : 'not_envelope', msg ? 'VMRay answered an error instead of the file' : 'reply is JSON, not the requested file', { endpoint, ...(msg ? { vmrayMessage: msg.slice(0, 1000) } : {}) });
       }
       if (r.contentType.includes('text/html')) {
         throw new VmrayError('not_envelope', 'reply is an HTML page, not the requested file (something in front of VMRay answered)', { endpoint });
@@ -301,7 +315,7 @@ export class VmrayClient {
     const msg = vmrayErrorMsg(body);
     const q = quotaPhrase(msg, echoes);
     const retryAfterSec = parseRetryAfter(retryAfter);
-    const common = { status, endpoint, ...(msg ? { vmrayMessage: msg } : {}), ...(retryAfterSec !== undefined ? { retryAfterSec } : {}) };
+    const common = { status, endpoint, ...(msg ? { vmrayMessage: msg.slice(0, 1000) } : {}), ...(retryAfterSec !== undefined ? { retryAfterSec } : {}) };
     if (status === 401) return new VmrayError('auth', 'VMRay refused the API key (401): the operator must check VMRAY_API_KEY', common);
     if (status === 402 || q.quota) return new VmrayError('quota', `VMRay quota refusal (HTTP ${status})`, { ...common, pool: q.quota ? q.pool : 'unknown' });
     if (status === 429) return new VmrayError('rate_limited', 'VMRay rate limit (429)', common);

@@ -19,6 +19,13 @@ import { getSystemInfo, systemVersion } from './vmray/api/system.js';
 import { getApiKeyQuota, getQuotaInfo, readKeyPool, readLicensePool } from './vmray/api/quota.js';
 import { VmrayError } from './vmray/errors.js';
 import { log } from './log.js';
+import { GROUP_NAMES, TOOL_GROUPS } from './groups.js';
+import type { FeatureConfig } from './config.js';
+
+/** Enabled / disabled tool groups (startup line, /healthz, self-test). */
+export function groupReport(f: FeatureConfig): { groups_enabled: string[]; groups_disabled: string[] } {
+  return { groups_enabled: GROUP_NAMES.filter(g => f.groups[g].enabled), groups_disabled: GROUP_NAMES.filter(g => !f.groups[g].enabled) };
+}
 
 export interface Check { name: string; ok: boolean; detail: Record<string, unknown> }
 
@@ -57,8 +64,8 @@ export function fullCaller(deps: ServerDeps, username = 'selftest'): Caller {
   const f = deps.config.features;
   return {
     username, sub: username, clientId: 'selftest',
-    groups: [deps.config.mcp.userGroup, f.submitGroup, f.manageGroup].filter(Boolean),
-    scopes: [deps.config.mcp.requiredScope, f.submitScope, f.manageScope].filter(Boolean),
+    groups: [deps.config.mcp.userGroup, ...Object.values(f.groups).map(g => g.userGroup)].filter(Boolean),
+    scopes: [deps.config.mcp.requiredScope, ...Object.values(f.groups).map(g => g.scope)].filter(Boolean),
   };
 }
 
@@ -69,7 +76,7 @@ function vmrayFailure(e: unknown): Record<string, unknown> {
 export async function runSelftest(deps: ServerDeps, tools: readonly AnyTool[] = ALL_TOOLS): Promise<{ ok: boolean; checks: Check[] }> {
   const checks: Check[] = [];
   const cfg = deps.config;
-  checks.push({ name: 'config', ok: cfg.errors.length === 0, detail: { errors: cfg.errors, warnings: cfg.warnings, submit_enabled: cfg.features.enableSubmit, manage_enabled: cfg.features.enableManage } });
+  checks.push({ name: 'config', ok: cfg.errors.length === 0, detail: { errors: cfg.errors, warnings: cfg.warnings, ...groupReport(cfg.features) } });
 
   try {
     deps.store.db.prepare('SELECT 1').get();
@@ -84,7 +91,8 @@ export async function runSelftest(deps: ServerDeps, tools: readonly AnyTool[] = 
     const kinds = new Map(tools.map(t => [t.name, t.kind]));
     const mismatched = listed.filter(t => (kinds.get(t.name) === 'read') !== (t.annotations?.readOnlyHint === true)).map(t => t.name);
     const readOnlyCaller: Caller = { username: 'selftest-read', sub: 'selftest-read', clientId: 'selftest', groups: [], scopes: [cfg.mcp.requiredScope].filter(Boolean) };
-    const ro = await inProcessRpc(readOnlyCaller, { ...deps, config: { ...cfg, features: { ...cfg.features, enableSubmit: false, enableManage: false } } }, 'tools/list', {}, tools);
+    const readGroupsOnly = Object.fromEntries(GROUP_NAMES.map(g => [g, { ...cfg.features.groups[g], enabled: cfg.features.groups[g].enabled && TOOL_GROUPS[g].kind === 'read' }])) as typeof cfg.features.groups;
+    const ro = await inProcessRpc(readOnlyCaller, { ...deps, config: { ...cfg, features: { ...cfg.features, groups: readGroupsOnly } } }, 'tools/list', {}, tools);
     const roTools = (ro.tools as Array<{ annotations?: { readOnlyHint?: boolean } }>) ?? [];
     const leaked = roTools.filter(t => t.annotations?.readOnlyHint !== true).length;
     checks.push({

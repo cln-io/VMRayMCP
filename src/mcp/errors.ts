@@ -51,13 +51,14 @@ export function isToolError(e: unknown): e is ToolError {
  * A VmrayError → ToolError. `what` names the object for messages ("sample 1101"). VMRay's own error text goes into
  * `detail.vmray_message` (the caller may see what VMRay said about their own input; it is never logged).
  */
-export function fromVmrayError(e: VmrayError, what = 'the object'): ToolError {
+/** `holdRetryAfterSec`: a submit tool passes the end of the hold the refusal armed (VMRay gives no time on quota). */
+export function fromVmrayError(e: VmrayError, what = 'the object', holdRetryAfterSec?: number): ToolError {
   const detail: Record<string, unknown> = { upstream: e.endpoint, ...(e.status !== undefined ? { status: e.status } : {}), ...(e.vmrayMessage ? { vmray_message: e.vmrayMessage } : {}) };
   switch (e.kind) {
     case 'not_found':
       return new ToolError('not_found', `VMRay has no ${what} (it never existed or was purged)`, false, detail);
     case 'quota':
-      return new ToolError('quota_exceeded', `VMRay quota refusal${e.pool && e.pool !== 'unknown' ? ` (${e.pool} pool)` : ''}; check get_quota and retry later`, true, { ...detail, pool: e.pool ?? 'unknown' }, e.retryAfterSec);
+      return new ToolError('quota_exceeded', `VMRay quota refusal${e.pool && e.pool !== 'unknown' ? ` (${e.pool} pool)` : ''}; check get_quota and retry later`, true, { ...detail, pool: e.pool ?? 'unknown' }, e.retryAfterSec ?? holdRetryAfterSec);
     case 'rate_limited':
       return new ToolError('rate_limited', 'VMRay rate limit (429); wait and retry', true, detail, e.retryAfterSec ?? 60);
     case 'auth':

@@ -10,6 +10,7 @@
  *   access-token shape (`scope` and `azp` present: an ID token has neither) · MCP_REQUIRED_SCOPE in `scope` (403).
  * The group gate (MCP_USER_GROUP) runs after this in the endpoint.
  */
+import type { ToolGroup } from '../groups.js';
 import { createRemoteJWKSet, decodeJwt, decodeProtectedHeader, errors as joseErrors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 import type { AuthInfo } from '@modelcontextprotocol/server';
 import type { FeatureConfig, McpConfig } from '../config.js';
@@ -74,14 +75,11 @@ export function groupRefusal(caller: Caller, group: string): string | null {
  * May this caller use tools of this kind? `read` always; `submit` / `manage` only when enabled AND (when
  * configured) the caller's token carries the kind's scope and the caller is in the kind's group.
  */
-export function callerMay(kind: 'read' | 'submit' | 'manage', caller: Caller, f: FeatureConfig): boolean {
-  if (kind === 'read') return true;
-  const enabled = kind === 'submit' ? f.enableSubmit : f.enableManage;
-  const scope = kind === 'submit' ? f.submitScope : f.manageScope;
-  const group = kind === 'submit' ? f.submitGroup : f.manageGroup;
-  if (!enabled) return false;
-  if (scope && !caller.scopes.includes(scope)) return false;
-  if (group && !caller.groups.includes(group)) return false;
+export function callerMay(group: ToolGroup, caller: Caller, f: FeatureConfig): boolean {
+  const gate = f.groups[group];
+  if (!gate || !gate.enabled) return false;
+  if (gate.scope && !caller.scopes.includes(gate.scope)) return false;
+  if (gate.userGroup && !caller.groups.includes(gate.userGroup)) return false;
   return true;
 }
 

@@ -14,6 +14,7 @@ export const getDocumentation = defineTool({
   input: z.object({
     topic: z.enum(DOC_TOPICS).optional().describe('One topic; omit for the overview.'),
   }),
+  group: 'briefing',
   kind: 'read',
   handler: async (_ctx, args) => {
     const topic = args.topic ?? 'overview';
