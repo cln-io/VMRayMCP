@@ -6,6 +6,7 @@ import {
   randomPng, sha256Of, zipReply,
 } from '../helpers/fake-vmray-media.js';
 import { allLogText, clearLogs } from '../helpers/logs.js';
+import { nameShape } from '../../src/tools/shared/screenshots.js';
 
 const ARCHIVE = `/rest/analysis/${A}/archive`;
 const cacheRows = (h: Harness): number => (h.store.db.prepare('SELECT COUNT(*) AS n FROM cache_objects').get() as { n: number }).n;
@@ -26,6 +27,33 @@ beforeEach(() => {
 });
 
 describe('list_analysis_screenshots', () => {
+  it('reads frames under any image basename below screenshots/ (screen_<n>.png, a subfolder), in frame-number order; reports ignored name shapes', async () => {
+    h.fake.route('GET', '/rest/analysis/:id/archive', () => zipReply(buildZip([
+      { name: 'screenshots/index.log', data: Buffer.from('2026-01-01T10:00:09|9|md5=x,sha1=y,sha256=z|screen_10.png\n') },
+      { name: 'screenshots/screen_10.png', data: fakePng(5) }, { name: 'screenshots/screen_2.png', data: fakePng(6) },
+      { name: 'screenshots/web/frame_1.jpg', data: FRAMES[3] },
+      { name: 'screenshots/notes.txt', data: Buffer.from('never read') }, { name: 'logs/run_123.log', data: Buffer.from('never read') },
+      { name: 'screenshots/evil.png.exe', data: Buffer.from('MZ') },
+    ])));
+    const r = await h.callTool(token, 'list_analysis_screenshots', { analysis_id: A });
+    expect(r.json.frames.items.map((f: { name: string }) => f.name)).toEqual(['screenshots/web/frame_1.jpg', 'screenshots/screen_2.png', 'screenshots/screen_10.png']);
+    expect(r.json.frames.items[2].taken_at).toBe('2026-01-01T10:00:09.000Z');
+    expect(r.json).toMatchObject({ total: 3, readable: 3, ignored_entries: 3 });
+    expect(r.json.ignored_shapes).toEqual([{ shape: 'logs/run_<n>.log', count: 1 }, { shape: 'screenshots/<name>.exe', count: 1 }, { shape: 'screenshots/<name>.txt', count: 1 }]);
+    const shot = await h.callTool(token, 'get_analysis_screenshots', { analysis_id: A, indexes: [0] });
+    expect(shot.isError).toBe(false);
+  });
+
+  it('name shapes replace ids and mask anything that is not a plain word', () => {
+    expect(nameShape('screenshots/12.png')).toBe('screenshots/<n>.png');
+    expect(nameShape('screenshots/deadbeefcafe0123/shot_3.jpeg')).toBe('screenshots/<hex>/shot_<n>.jpeg');
+    expect(nameShape('screenshots/Invoice Q4 (final).pdf')).toBe('screenshots/<name>.pdf');
+    expect(nameShape('files/dropped.exe')).toBe('files/<name>.exe');
+    expect(nameShape('screenshots/index.log')).toBe('screenshots/index.log');
+    expect(nameShape('screenshots/averyveryverylongfoldername_xyz/1.png')).toBe('screenshots/<name>/<n>.png');
+    expect(nameShape('a/b/c/d/e/f/g.txt')).toBe('a/b/c/d/e/…');
+  });
+
   it('lists frames from the allow-list only, with duplicates, timestamps and no image bytes', async () => {
     const r = await h.callTool(token, 'list_analysis_screenshots', { analysis_id: A });
     expect(r.isError).toBe(false);

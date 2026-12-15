@@ -2,9 +2,14 @@
  * The screenshots of one analysis, read from `GET /rest/analysis/{id}/archive?filenames=screenshots/*` (a ZIP of
  * `screenshots/index.log` + `screenshots/<n>.png`; research vmray-api-knowledge.md §1.14).
  *
- * Safety: only members whose names match the CLOSED allow-list below are ever looked at (frames, the index);
- * anything else in the ZIP is counted and ignored, never read (an archive member could be a dropped file = live
- * malware). Every ZIP cap of src/util/zip-reader.ts applies; the archive download is capped by
+ * Safety: only members whose names match the allow-list below are ever looked at: a frame is an image-named member
+ * (`.png` / `.jpg` / `.jpeg`, a plain basename) under `screenshots/`, the index is `index.log` under `screenshots/`;
+ * a frame is returned only when its BYTES are a PNG / JPEG (imageMimeOf). Anything else in the ZIP is counted and
+ * ignored, never read (an archive member could be a dropped file = live malware); its NAME SHAPE (digits and hex runs
+ * replaced, any stem that is not id-like masked, never content) is reported (ignoredShapes) so a different layout is visible.
+ * The research note's layout is `screenshots/<n>.png`; BaitBox's sandbox integration resolves frames through the
+ * basenames index.log lists (any name, e.g. `screen_1.png` in its fixtures), and a web analysis on 2026.4.0 returned
+ * 10 members of which `<n>.png` matched none: the frame rule is therefore any image basename under `screenshots/`. Every ZIP cap of src/util/zip-reader.ts applies; the archive download is capped by
  * VMRAY_MCP_MAX_ARCHIVE_BYTES, the declared entry count by VMRAY_MCP_MAX_ARCHIVE_ENTRIES, each frame by
  * VMRAY_MCP_MAX_IMAGE_BYTES (declared size before inflating, real size after).
  *
@@ -19,10 +24,37 @@ import { vmrayTimeIso } from '../../vmray/classify.js';
 import { isVmrayError } from '../../vmray/errors.js';
 import { readZipDirectory, readZipEntry, ZipError, type ZipEntry } from '../../util/zip-reader.js';
 
-/** The only archive members this module reads. */
-export const FRAME_NAME_RE = /^screenshots\/(\d{1,6})\.(png|jpe?g)$/i;
-export const INDEX_NAME = 'screenshots/index.log';
+/** The only archive members this module reads: image-named members and index.log, at most 3 folders below screenshots/. */
+export const FRAME_NAME_RE = /^screenshots\/(?:[A-Za-z0-9._-]{1,64}\/){0,3}[A-Za-z0-9._-]{1,120}\.(?:png|jpe?g)$/i;
+/** A frame's number: the last digit run of its basename (`screen_12.png` → 12); none = after every numbered frame. */
+const frameNumber = (name: string): number => { const d = (name.split('/').pop() ?? '').match(/\d{1,9}/g); return d ? Number(d[d.length - 1]) : Number.MAX_SAFE_INTEGER; };
+export const INDEX_NAME_RE = /^screenshots\/(?:[A-Za-z0-9._-]{1,64}\/){0,3}index\.log$/i;
 const INDEX_MAX_BYTES = 1024 * 1024;
+/** Distinct name shapes of ignored members reported, at most. */
+const MAX_SHAPES = 12;
+
+/**
+ * The SHAPE of an archive member name, never the name: digit runs → `<n>`, hex runs of 8+ → `<hex>`. A folder is kept
+ * when it is then a plain word (letters, `_`, `-`, at most 24); a file's stem only when it is `index` or id-like
+ * (`<n>`, `<hex>`, `word_<n>`, `word-<hex>_<n>`, …): any other stem (a word that could be a dropped file's or a page's
+ * name) becomes `<name>`. The extension is kept when it is 1-5 letters/digits; at most 5 segments (`/…` marks more).
+ */
+export function nameShape(name: string): string {
+  const segs = name.split('/').filter(Boolean);
+  const ids = (t: string): string => t.replace(/[0-9a-f]{8,}/gi, '\uF001').replace(/\d+/g, '\uF002');
+  const show = (t: string): string => t.replaceAll('\uF001', '<hex>').replaceAll('\uF002', '<n>');
+  const shaped = segs.slice(0, 5).map((seg, i) => {
+    const isFile = i === segs.length - 1 && !name.endsWith('/');
+    if (!isFile) { const t = ids(seg); return t.length <= 24 && /^[A-Za-z_\-\uF001\uF002]+$/.test(t) ? show(t) : '<name>'; }
+    const dot = seg.lastIndexOf('.');
+    const ext = dot > 0 && /^[A-Za-z0-9]{1,5}$/.test(seg.slice(dot + 1)) ? seg.slice(dot + 1).toLowerCase() : null;
+    const stem = ids(ext ? seg.slice(0, dot) : seg);
+    const idLike = stem.toLowerCase() === 'index' || (stem.length <= 40 && /^(?:[A-Za-z]{1,16}[_-]?)?[\uF001\uF002](?:[_-][\uF001\uF002])*$/.test(stem));
+    const out = idLike ? show(stem) : '<name>';
+    return ext ? `${out}.${ext}` : out;
+  });
+  return `${shaped.join('/')}${segs.length > 5 ? '/…' : ''}`;
+}
 
 export interface ScreenshotFrame {
   /** Position in this listing (0-based, ordered by frame number): what get_analysis_screenshots takes. */
@@ -46,6 +78,8 @@ export interface ScreenshotArchive {
   frames: ScreenshotFrame[];
   /** Members outside the allow-list (never read). */
   ignoredEntries: number;
+  /** Their name shapes (nameShape) with counts, most frequent first; never names or content. */
+  ignoredShapes: Array<{ shape: string; count: number }>;
   buf: Buffer;
   entries: Map<number, ZipEntry>;
 }
@@ -68,7 +102,7 @@ function parseIndexLog(text: string): Map<string, string | null> {
     const parts = line.split('|');
     if (parts.length < 4) continue;
     const base = parts[parts.length - 1].trim().split('/').pop() ?? '';
-    if (!/^\d{1,6}\.(png|jpe?g)$/i.test(base) || out.has(base.toLowerCase())) continue;
+    if (!/^[A-Za-z0-9._-]{1,200}\.(png|jpe?g)$/i.test(base) || out.has(base.toLowerCase())) continue;
     const ts = parts[0].trim();
     out.set(base.toLowerCase(), vmrayTimeIso(ts) ?? (/^[0-9TZ:. +-]{1,40}$/.test(ts) ? ts : null));
   }
@@ -100,18 +134,20 @@ export async function loadScreenshotArchive(ctx: ToolContext, analysisId: number
   }
 
   let ignored = 0;
+  const shapes = new Map<string, number>();
+  const ignore = (name: string): void => { ignored++; const k = nameShape(name); shapes.set(k, (shapes.get(k) ?? 0) + 1); };
   const candidates: Array<{ entry: ZipEntry; number: number }> = [];
   let indexEntry: ZipEntry | null = null;
   const seen = new Set<string>();
   for (const en of entries) {
     if (en.directory) continue;
-    if (en.unsafe || seen.has(en.name)) { ignored++; continue; }
+    if (en.unsafe || seen.has(en.name)) { ignore(en.name); continue; }
     seen.add(en.name);
-    const m = FRAME_NAME_RE.exec(en.name);
-    if (m) candidates.push({ entry: en, number: Number(m[1]) });
-    else if (en.name === INDEX_NAME) indexEntry = en;
-    else ignored++;
+    if (FRAME_NAME_RE.test(en.name)) candidates.push({ entry: en, number: frameNumber(en.name) });
+    else if (INDEX_NAME_RE.test(en.name) && !indexEntry) indexEntry = en;
+    else ignore(en.name);
   }
+  const ignoredShapes = [...shapes].map(([shape, count]) => ({ shape, count })).sort((a, b) => b.count - a.count || a.shape.localeCompare(b.shape)).slice(0, MAX_SHAPES);
 
   let taken = new Map<string, string | null>();
   if (indexEntry) {
@@ -142,7 +178,7 @@ export async function loadScreenshotArchive(ctx: ToolContext, analysisId: number
       ...(reason ? { unreadable_reason: reason } : {}),
     };
   });
-  return { available: true, analysisId, fetchedAt: reply.fetchedAt, archiveBytes: reply.bytes.length, frames, ignoredEntries: ignored, buf: reply.bytes, entries: byIndex };
+  return { available: true, analysisId, fetchedAt: reply.fetchedAt, archiveBytes: reply.bytes.length, frames, ignoredEntries: ignored, ignoredShapes, buf: reply.bytes, entries: byIndex };
 }
 
 export type ImageMime = 'image/png' | 'image/jpeg';

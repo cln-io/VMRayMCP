@@ -13,7 +13,8 @@ export const listAnalysisScreenshots = defineTool({
   title: 'List analysis screenshots',
   description: 'The screenshots VMRay took during one analysis, as metadata only (no image bytes): per frame its index '
     + '(what get_analysis_screenshots takes), name, size, taken_at, duplicate_of (an earlier frame with the same checksum '
-    + 'and size: very likely the same picture; long runs show the same screen many times) and readable. `available: false` = '
+    + 'and size: very likely the same picture; long runs show the same screen many times) and readable. Archive members '
+    + 'that are not frames are never read; ignored_shapes shows their name patterns (digits as <n>). `available: false` = '
     + 'VMRay has no screenshots for it (normal for static / reputation-only analyses). Get analysis ids from list_analyses. '
     + 'Args: analysis_id, offset, limit (frames per page).',
   input: z.object({
@@ -50,6 +51,7 @@ export const listAnalysisScreenshots = defineTool({
       distinct,
       readable: frames.filter(f => f.readable).length,
       ignored_entries: archive.ignoredEntries,
+      ...(archive.ignoredEntries ? { ignored_shapes: archive.ignoredShapes } : {}),
       archive_bytes: archive.archiveBytes,
       ...(frames.length === 0 ? { note: 'the screenshot archive holds no frames (web analyses may lay their archive out differently): open web_url' } : {}),
       frames: page,
