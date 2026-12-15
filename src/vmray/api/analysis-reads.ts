@@ -18,7 +18,7 @@ export async function getAnalysis(vm: Vmray, analysisId: number): Promise<VmrayR
 export async function listAnalysesOf(vm: Vmray, of: { sampleId: number } | { submissionId: number }, limit: number, lastId?: number): Promise<BoundedList> {
   const bySample = 'sampleId' in of;
   const path = bySample ? `/rest/analysis/sample/${seg(of.sampleId)}` : `/rest/analysis/submission/${seg(of.submissionId)}`;
-  return listBounded(vm, path, { limit, ...(lastId !== undefined ? { lastId } : {}), endpoint: bySample ? 'GET analysis/sample/{id}' : 'GET analysis/submission/{id}' });
+  return listBounded(vm, path, { limit, idKey: 'analysis_id', ...(lastId !== undefined ? { lastId } : {}), endpoint: bySample ? 'GET analysis/sample/{id}' : 'GET analysis/submission/{id}' });
 }
 
 export async function getAnalysisVtis(vm: Vmray, analysisId: number): Promise<VmrayReply<Record<string, unknown> | unknown[]>> {
