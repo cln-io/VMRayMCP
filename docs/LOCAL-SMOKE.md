@@ -13,9 +13,9 @@ npm run smoke -- --keep      # leave the containers running afterwards (inspect 
 ```
 
 Needs Docker (the daemon running) and `openssl` on the host; about two minutes. Everything it creates is named
-`vmraymcp-smoke-*` (containers `-server`, `-vmray`, `-idp`, `-badcfg`, `-livecheck`, network `-net`, volume `-data`);
+`vmraymcp-smoke-*` (containers `-server`, `-vmray`, `-idp`, `-diag`, `-diagcli`, `-badcfg`, `-livecheck`, network `-net`, volume `-data`);
 the image is `vmraymcp:smoke`. It removes only those (at the start, leftovers of an earlier run; at the end, all of
-them except the image) and never touches other containers. Host ports 39300–39304, bound to 127.0.0.1 only; the run
+them except the image) and never touches other containers. Host ports 39300–39305, bound to 127.0.0.1 only; the run
 refuses to start if one is taken by something else. Working files (throwaway CA, secrets, compiled fakes) go to
 `scripts/smoke/.work/` (git-ignored).
 
@@ -57,7 +57,8 @@ Run 1, the default configuration (read groups only):
 - failure modes: an HTML page with 200 in front of VMRay → "something in front of VMRay answered" and nothing
   cached; a 9 MiB reply → `upstream_too_large`; VMRay down → retryable `upstream_unavailable` well inside the tool
   timeout;
-- a container restart: the cache on the volume survives (served from cache, no upstream request).
+- a container restart: the cache on the volume survives (served from cache, no upstream request);
+- `/diagnose` is off by default: every path (page, API, assets, sign-in) answers 404 (D1).
 
 Run 2, with `submit`, `tags` and `delete` on and `VMRAY_MCP_DEFAULT_TAGS=vmraymcp-smoke` (same volume):
 
@@ -68,7 +69,24 @@ Run 2, with `submit`, `tags` and `delete` on and `VMRAY_MCP_DEFAULT_TAGS=vmraymc
   (no DELETE sent); a quota refusal → `quota_exceeded`, the hold visible in `get_quota`, and the next submission held
   without a POST; the audit log has the ok / refused / error rows and none left at `attempt`.
 
-Then: a typo variable (`VMRAY_MCP_ENABEL_DELETE=true`) → `/mcp` 503, `/healthz` `mcp_configured: false`, the
+The diagnose run, a fresh container with `VMRAY_MCP_DIAGNOSE_ENABLED=true`, the diagnose token as a file under
+`/run/secrets` and `submit` on (D2-D8):
+
+- the sign-in form: a wrong token 401 without a cookie; the right one 303 and a `__Host-` cookie with `HttpOnly`,
+  `SameSite=Strict`, `Secure`, `Path=/`, which opens the API; the page's CSP;
+- every `/mcp` response carries a fresh 16-hex `X-Request-Id` (a client's own id is never adopted), and the same id
+  is on that request's log lines (access line, audit line; a refusal line too);
+- the CLI inside the container (`docker exec … node dist/cli/index.js`): `doctor --quick` exits 0 on the healthy
+  server; after traffic (not found, refused sign-ins, an HTML page with 200, a quota refusal) `config`,
+  `vmray ping`, `logs`, `logs --request <id>`, `report` and `mcp list --token-file -` answer with exit 0;
+  `doctor --quick` with a malformed `VMRAY_BASE_URL` and `doctor` with an unreachable one exit 1;
+- summary (with the live checks), logs, events, activity, refusals, report and env answer 200 and the summary holds
+  the findings the traffic should cause (`activity.not_envelope`, `vmray.submit_hold`, `oauth.refusal.expired`,
+  `oauth.refusal.user_group`); no API reply, CLI output or `docker logs` line carries the API key, the self-test or
+  diagnose token, or any minted token or its signature.
+
+Then: `VMRAY_MCP_DIAGNOSE_ENABLED=true` without a token or user group → `/mcp` 503, `/diagnose` 404, the startup
+line names the variable (K2). A typo variable (`VMRAY_MCP_ENABEL_DELETE=true`) → `/mcp` 503, `/healthz` `mcp_configured: false`, the
 startup line names the variable; `node dist/live-check.js` in the image and `npm run live-check` on the host, both
 against the fake, both print one JSON report on stdout with no `error` item.
 

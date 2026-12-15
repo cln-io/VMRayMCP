@@ -178,6 +178,16 @@ Two views of one diagnosis core, every finding with a fix (docs/DIAGNOSE.md, sym
 No value of a secret, no token, no tool argument, sample URL or filename, and no configured host name appears in
 either (URLs show a host class and a fingerprint).
 
+Turn the page on with a token from a Docker secret:
+
+```bash
+openssl rand -hex 32 > diagnose_token     # VMRAY_MCP_DIAGNOSE_TOKEN=/run/secrets/diagnose_token
+docker exec <container> node dist/cli/index.js doctor --quick     # exit 0 healthy, 1 on an error finding
+```
+
+The page is tested in a real browser (`npm run test:e2e`, docs/DIAGNOSE.md "Browser test") and in the container
+smoke (`npm run smoke`, docs/LOCAL-SMOKE.md).
+
 ## Safety model
 
 - **Off by default**: every group that changes VMRay state, spends quota or hands out sample bytes (`submit`,
