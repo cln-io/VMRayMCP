@@ -103,3 +103,16 @@ export function isoShort(iso: string | null | undefined): string {
   const t = Date.parse(iso);
   return Number.isFinite(t) ? `${new Date(t).toISOString().slice(0, 19)}Z` : plain(iso);
 }
+
+/**
+ * The last line of defence on EVERY byte the CLI writes (runCli wraps io.write with it): C0 controls except tab and
+ * newline (so also CR, ESC, BEL), DEL and the C1 range (U+0080-U+009F: a lone U+009B is a CSI on many terminals;
+ * JSON.stringify leaves C1 as is) become `?`. With colour on, this module's own SGR sequences (ESC [ digits m) pass —
+ * nothing else does, so text from VMRay, the DB or the command line cannot move the cursor, retitle the window
+ * (OSC) or clear the screen even where a command forgot plain().
+ */
+// eslint-disable-next-line no-control-regex -- neutralising control characters is the point
+const TERMINAL_UNSAFE = /\u001b\[[0-9;]{1,8}m|[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
+export function terminalSafe(text: string, allowColor: boolean): string {
+  return text.replace(TERMINAL_UNSAFE, m => (m.length === 1 ? '?' : allowColor ? m : `?${m.slice(1)}`));
+}

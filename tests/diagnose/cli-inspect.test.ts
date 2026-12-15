@@ -15,6 +15,7 @@ import { openDb } from '../../src/cache/db.js';
 import { History } from '../../src/cache/history.js';
 import { runCli, type CliIo } from '../../src/cli/commands.js';
 import { checkGetPath, endpointTemplate } from '../../src/cli/live.js';
+import { terminalSafe } from '../../src/cli/output.js';
 import { nearest } from '../../src/cli/inspect.js';
 import { EventStore } from '../../src/diagnose/events.js';
 import { setLogSink, type LogRecord } from '../../src/log.js';
@@ -352,18 +353,48 @@ describe('screen and redaction', () => {
     }
   });
 
-  test('control characters from stored data never reach the terminal', async () => {
+  // ESC [2J (clear), OSC 0 (window title) ended by BEL, a carriage return, a lone C1 CSI (U+009B), DEL
+  const EVIL = '\u001b[2J\u001b]0;pwned\u0007\rX\u009b31m\u007f';
+  // eslint-disable-next-line no-control-regex -- looking for control characters is the point
+  const UNSAFE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/;
+  // eslint-disable-next-line no-control-regex -- stripping this CLI's own colour codes first
+  const unsafe = (out: string, color = false): boolean => UNSAFE.test(color ? out.replace(/\u001b\[[0-9;]{1,8}m/g, '') : out);
+
+  test('control characters planted in stored data and VMRay replies never reach the terminal (text, --json, colour)', async () => {
     const copy = path.join(dir, 'ctrl.db');
     fs.copyFileSync(dbPath, copy);
     const db = new DatabaseSync(copy);
-    db.prepare("INSERT INTO cache_objects (key, kind, sample_id, data, bytes, fetched_at, hits) VALUES (?, 'sample', 77, ?, 10, ?, 0)").run('sample:77', JSON.stringify({ ['k\u001b[31m']: 1 }), iso(1000));
-    db.prepare("INSERT INTO history (at, actor, tool, action, object_type, object_id) VALUES (?, 'x', ?, 'fetch', 'sample', ?)").run(iso(1000), 'get_sample\u001b[2J', '77\u0007');
+    const doc = JSON.stringify({ [`k${EVIL}`]: 1, verdict: `malicious${EVIL}`, sample_filename: EVIL });
+    db.prepare("INSERT INTO cache_objects (key, kind, sample_id, data, bytes, fetched_at, hits) VALUES (?, 'sample', 77, ?, 10, ?, 0)").run('sample:77', doc, iso(1000));
+    db.prepare("INSERT INTO cache_objects (key, kind, sample_id, data, bytes, fetched_at, hits) VALUES (?, 'sample', 78, '{}', 2, ?, 0)").run(`sample:78${EVIL}`, iso(1000));
+    db.prepare("INSERT INTO history (at, actor, tool, action, object_type, object_id, verdict) VALUES (?, ?, ?, 'fetch', 'sample', ?, ?)").run(iso(1000), EVIL, `get_sample${EVIL}`, `77${EVIL}`, EVIL);
+    new EventStore(db, { maxRows: 1000, retentionDays: 14, now: () => NOW }).add({ type: 'log', level: 'error', msg: `cache write failed${EVIL}`, detail: { ch: 'cache' }, at: iso(500) });
     db.close();
+    fake.route('GET', '/rest/sample/4242', () => ({ body: { result: 'ok', data: { sample_id: 4242, verdict: `clean${EVIL}`, [`odd${EVIL}`]: EVIL } } }));
+    fake.route('GET', '/rest/system_info', () => ({ body: { result: 'ok', data: { version: `2026${EVIL}`, api_items_per_request: 100 } } }));
     const e2 = { ...env, VMRAY_MCP_DB_PATH: copy };
-    for (const argv of [['history'], ['cache', 'show', 'sample', '77'], ['cache', 'list']]) {
-      const r = await cli(argv, { env: e2 });
-      // eslint-disable-next-line no-control-regex -- looking for control characters is the point
-      expect([argv.join(' '), /[\u0000-\u0008\u000b-\u001f\u007f]/.test(r.out)]).toEqual([argv.join(' '), false]);
-    }
+    const runs: string[][] = [
+      ['store'], ['cache', 'stats'], ['cache', 'list'], ['cache', 'show', 'sample', '77', '--body'], ['cache', 'show', 'sample', `78${EVIL}`], ['history'],
+      ['vmray', 'get', '/rest/sample/4242', '--values'], ['vmray', 'get', `/rest/sample/${EVIL}`], ['live-check', '--only', 'L1'], ['live-check', '--only', 'L1', '--full'],
+      ['cache', 'probe', `get_sample${EVIL}`, '{}'], ['cache', 'probe', 'get_analysis', '{"analysis_id":9102}'], [`st${EVIL}ore`], ['cache', `st${EVIL}`], ['version'],
+    ];
+    try {
+      for (const argv of runs) {
+        for (const variant of [[], ['--json']]) {
+          const r = await cli([...argv, ...variant], { env: e2 });
+          expect([argv.join(' ').slice(0, 40), variant.join(''), unsafe(r.out)]).toEqual([argv.join(' ').slice(0, 40), variant.join(''), false]);
+        }
+        const c = await cli(argv, { env: e2, color: true });
+        expect([argv.join(' ').slice(0, 40), 'color', unsafe(c.out, true)]).toEqual([argv.join(' ').slice(0, 40), 'color', false]);
+      }
+      // the planted text was really read (so "clean" means neutralised, not absent)
+      expect((await cli(['cache', 'show', 'sample', '77', '--body'], { env: e2 })).out).toContain('"verdict": "malicious\\u001b[2J\\u001b]0;pwned\\u0007\\rX?31m?"');
+      expect((await cli(['history'], { env: e2 })).out).toContain('get_sample?[2J');
+    } finally { fake.reset(); }
+  });
+
+  test('the output choke point: only this CLI\'s own colour codes pass, and only with colour on', () => {
+    expect(terminalSafe(`a\u001b[31mred\u001b[0m${EVIL}\tb\n`, true)).toBe('a\u001b[31mred\u001b[0m?[2J?]0;pwned??X?31m?\tb\n');
+    expect(terminalSafe('a\u001b[31mred\u001b[0m', false)).toBe('a?[31mred?[0m');
   });
 });

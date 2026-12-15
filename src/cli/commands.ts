@@ -23,7 +23,7 @@ import { TOOL_GROUPS } from '../groups.js';
 import { createTokenVerifier, type Caller } from '../mcp/auth.js';
 import { readSecret } from '../secrets.js';
 import { VmrayClient } from '../vmray/client.js';
-import { findings, line, newOut, paint, plain, table, type Out } from './output.js';
+import { findings, line, newOut, paint, plain, table, terminalSafe, type Out } from './output.js';
 import { httpCall, inProcessCall, RpcError } from './rpc.js';
 import { INSPECT_COMMANDS, nearest, suggest } from './inspect.js';
 import { emit, flag, has, openLocal, parseArgs, RemoteError, since, UsageError, type Args, type CliIo, type Handler } from './common.js';
@@ -420,9 +420,11 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
   let secrets: string[] = [];
   try { secrets = reportSecrets(readConfig(io.env)); } catch { /* no usable configuration: the shape rules still apply */ }
   const rawWrite = io.write;
-  io = { ...io, write: t => rawWrite(scrubText(t, { secrets })) };
   const json = has(a, 'json');
   if (!json) o.color = io.color && !has(a, 'no-color');
+  else o.color = false;
+  // ...and no control character (ESC / CSI / OSC / CR / C1) reaches the terminal, whatever produced it
+  io = { ...io, write: t => rawWrite(terminalSafe(scrubText(t, { secrets }), o.color)) };
   const name = a.cmd[0];
   if (!name || name === 'help' || has(a, 'help')) { io.write(USAGE); return name ? 0 : 2; }
   const h = COMMANDS[name];

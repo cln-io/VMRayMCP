@@ -136,7 +136,7 @@ export async function cacheProbe(a: Args, io: CliIo, o: Out, json: boolean): Pro
   fact(o, 'call 2', show(res.second));
   if (res.cached) fact(o, 'speed-up', `${res.speedup}x · ${res.saved_ms} ms saved per repeat`);
   if (res.cached) line(o, paint(o, 'green', 'OK          the object was cached and the repeat was served from the cache'));
-  else if (res.why_not) line(o, paint(o, 'yellow', clip(`NOT CACHED  ${res.why_not}`)));
+  else if (res.why_not) line(o, paint(o, 'yellow', clip(`NOT CACHED  ${plain(res.why_not)}`)));
   emit(io, o, json, res);
   return res.first.ok && res.second.ok ? 0 : 1;
 }
@@ -163,7 +163,7 @@ export async function liveCheck(a: Args, io: CliIo, o: Out, json: boolean): Prom
     if (has(a, 'full')) {
       line(o, `${i.id.padEnd(4)} ${paint(o, COL[i.outcome] ?? 'gray', i.outcome)}`);
       for (const [k, v] of Object.entries(i.facts)) if (v !== undefined) for (const l of wrap(`${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`.match(/.{1,100}/g) ?? [], '     ', '')) line(o, l);
-    } else line(o, `${head.replace(i.outcome, paint(o, COL[i.outcome] ?? 'gray', i.outcome))}${clip(factsLine(i.facts), WIDTH - head.length)}`);
+    } else line(o, `${head.replace(i.outcome, paint(o, COL[i.outcome] ?? 'gray', i.outcome))}${clip(plain(factsLine(i.facts)), WIDTH - head.length)}`);
   }
   if (only?.length && only.some(x => !items.some(i => i.id === x))) line(o, paint(o, 'gray', `no such item: ${only.filter(x => !items.some(i => i.id === x)).join(', ')}`));
   line(o, paint(o, ok ? 'green' : 'yellow', `${ok ? 'OK' : 'DIFFERS'}  ${items.length} item(s) run${only ? `, ${shown.length} shown (every item runs; later items reuse what earlier ones found)` : ''} · docs/LIVE-CHECKS.md says what to adjust`));
@@ -227,7 +227,7 @@ export async function vmrayGet(a: Args, io: CliIo, o: Out, json: boolean): Promi
   }
   const secrets = (() => { try { return reportSecrets(cfg); } catch { return []; } })();
   const values = has(a, 'values') && out.outcome === 'ok' ? redactValues(out.data, { secrets }) : undefined;
-  if (values !== undefined) { const c = cappedJson(values, VALUES_MAX_BYTES); line(o); line(o, paint(o, 'gray', `values (redacted like logs; ${VALUES_MAX_BYTES} B cap)`)); for (const l of c.text.split('\n')) line(o, l); }
+  if (values !== undefined) { const c = cappedJson(values, VALUES_MAX_BYTES); line(o); line(o, paint(o, 'gray', `values (redacted like logs; ${VALUES_MAX_BYTES} B cap)`)); for (const l of c.text.split('\n')) line(o, plain(l)); }
   delete out.data;
   emit(io, o, json, { ...out, endpoint, ms, ...(values !== undefined ? { values } : {}) });
   return out.outcome === 'ok' ? 0 : 1;

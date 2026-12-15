@@ -182,7 +182,7 @@ console holds it.
 | `mcp call <tool> [json] --token-file <f\|->` | Calls ONE tool as that caller, in process, or against `<url>/mcp` with `--url`. Non-read tools and tools of audited groups need `--allow-mutating`; a tool outside the caller's list is refused either way. |
 
 Every command takes `--json`. Colour is used only on a terminal, and never with `NO_COLOR` or `--no-color`.
-Control characters from log text are replaced before they reach a terminal.
+No control character reaches a terminal: every byte the CLI writes (text and `--json`) passes one filter that turns C0 controls other than tab and newline (ESC, CR, BEL), DEL and the C1 range (a lone U+009B is a CSI) into `?`; only the CLI's own colour codes pass, and only with colour on. Text from VMRay, the DB or the command line can therefore not move the cursor, clear the screen or retitle the window.
 
 **Remote:** `--url https://vmray-mcp.example.test` with `--token-file` (or `VMRAY_MCP_DIAGNOSE_TOKEN`) uses the
 server's `/diagnose` API. Tokens are never taken from a flag value.

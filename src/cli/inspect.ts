@@ -311,7 +311,7 @@ const cache: Handler = async (a, io, o, json) => {
     printShape(o, shape);
     const secrets = (() => { try { return reportSecrets(readConfig(io.env)); } catch { return []; } })();
     const body = has(a, 'body') && data !== undefined ? cappedJson(redactValues(data, { secrets }), BODY_MAX_BYTES) : null;
-    if (body) { line(o); line(o, paint(o, 'gray', `stored JSON (strings of name / URL / file / path / tag / … keys redacted, URLs replaced; ${BODY_MAX_BYTES} B cap)`)); for (const l of body.text.split('\n')) line(o, l); }
+    if (body) { line(o); line(o, paint(o, 'gray', `stored JSON (strings of name / URL / file / path / tag / … keys redacted, URLs replaced; ${BODY_MAX_BYTES} B cap)`)); for (const l of body.text.split('\n')) line(o, plain(l)); }
     emit(io, o, json, { ...meta, ...shape, ...(body ? { body: redactValues(data, { secrets }), body_bytes: body.bytes } : {}) });
     return 0;
   } finally { L.close(); }
