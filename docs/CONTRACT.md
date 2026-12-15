@@ -216,8 +216,9 @@ body). Assert on
 ## 10. Environment
 
 Generated from `src/env-vars.ts` (the only list; `src/config.ts` reads exactly these plus the group variables of
-§3). Any set variable starting with `VMRAY_MCP_` that is in neither list is a configuration error (`/mcp` answers
-503 naming it): retired names and typos fail closed.
+§3). Any set variable starting with `VMRAY_MCP_` that is in neither list is a configuration error: `/mcp` answers 503,
+`/healthz` shows `mcp_configured: false`, and the startup line names the variable (the 503 body does not: an
+unauthenticated caller learns nothing about the configuration). Retired names and typos fail closed.
 
 <!-- BEGIN GENERATED: environment (npm run gen:groups) -->
 | variable | default | meaning |

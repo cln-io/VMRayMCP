@@ -31,6 +31,11 @@ Every variable, with defaults: `.env.example` and docs/CONTRACT.md §10. A requi
 not stop the process: `/healthz` answers and `/mcp` answers 503 with one startup line naming the problems. An
 unknown `VMRAY_MCP_*` variable (a retired name or a typo) is such a problem too.
 
+**Private CA.** `MCP_JWKS_URL` must be https (plain http only on loopback). When VMRay or the identity provider uses
+a certificate from a private CA: `VMRAY_CA_FILE=/path/ca.pem` for VMRay, and Node's own
+`NODE_EXTRA_CA_CERTS=/path/ca.pem` for the JWKS (read once at process start). The local smoke
+test runs exactly this way (docs/LOCAL-SMOKE.md).
+
 ### Tool groups (what is switched on)
 
 <!-- BEGIN GENERATED: tool groups (npm run gen:groups) -->
@@ -177,4 +182,5 @@ API assumptions the tests cannot; the rest of the list is manual.
 ## Development
 
 `npm run typecheck` · `npm run lint` · `npm test` (in process, fake VMRay, no network) · `npm run gen:groups`
-after changing `src/groups.ts` or `src/env-vars.ts`. Contributors: docs/CONTRACT.md, docs/TOOLS-PLAN.md.
+after changing `src/groups.ts` or `src/env-vars.ts`. `npm run smoke` builds the image and drives it as a real
+container against a fake VMRay and a fake identity provider (needs Docker and openssl; docs/LOCAL-SMOKE.md). Contributors: docs/CONTRACT.md, docs/TOOLS-PLAN.md.

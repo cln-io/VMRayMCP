@@ -21,5 +21,6 @@ MCP server for a VMRay sandbox. TypeScript ESM, Node ≥ 24, Express 5, MCP SDK 
 - Tests are in process with `tests/helpers/app.ts` + `fake-vmray.ts`; no network.
 
 ## Commands
-`npm run typecheck` · `npm run lint` · `npm test` · `npm run build` · `npm run gen:groups`
+`npm run typecheck` · `npm run lint` · `npm test` · `npm run build` · `npm run gen:groups` ·
+`npm run smoke` (Docker: the image end to end against fake VMRay + IdP containers; docs/LOCAL-SMOKE.md)
 Commit with explicit paths (never `git add -A`); keep AGENT_PROGRESS.md current.
