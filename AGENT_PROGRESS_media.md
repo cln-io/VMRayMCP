@@ -3,18 +3,21 @@
 Branch `tools/media`, worktree `.claude/worktrees/media`.
 
 ## Done
-- worktree + node_modules symlink; baseline `npm test` green (105).
-- Design decided:
-  - ZIP: own pure-JS central-directory reader `src/util/zip-reader.ts` (node:zlib inflateRawSync with
-    maxOutputLength, stored + deflate only, no ZIP64, no encryption, entry-count cap before parsing, per-entry
-    declared-size cap before inflating, CRC32 check, unsafe names refused). No new package.
-  - Media replies are NOT cached (foundation cache rule: binaries never cached; CACHE_KINDS closed).
-  - Screenshot tools read `GET /rest/analysis/{id}/archive?filenames=screenshots/*` only; member names from a
-    closed regex allow-list (`screenshots/<n>.(png|jpg|jpeg)`, `screenshots/index.log`).
-  - get_analysis_file: closed enum of archive paths; get_sample_report: PDF size/sha256 only, never inlined.
+- Tools: `list_analysis_screenshots`, `get_analysis_screenshots`, `get_analysis_file`, `get_sample_report`
+  (`src/tools/media/`), shared `src/tools/shared/screenshots.ts`, endpoint `src/vmray/api/media.ts`,
+  ZIP reader `src/util/zip-reader.ts` (pure JS over node:zlib, no new package).
+- Media replies are NOT cached (foundation rule: binaries never cached).
+- Tests: `tests/util/zip-reader.test.ts`, `tests/tools/analysis-screenshots.test.ts`,
+  `tests/tools/analysis-file-and-report.test.ts`; fixtures `tests/helpers/fake-vmray-media.ts` (plugs into
+  FakeVmray via its existing `route()` seam; fake-vmray.ts unchanged).
+- Doc topic `docs/topics/screenshots_and_reports.md`.
+- typecheck, lint, test (146) green.
 
-## Doing
-- implementation
+## Skipped
+- `GET /rest/analysis/{id}/archive/screenshots` (≥ 2023.4): reply format not documented; the
+  `?filenames=screenshots/*` ZIP covers it.
+- `report/report.pdf`, `report/stix-report-2-1.json`, `additional/analysis.pcap`: not in the plan's allow list
+  (pcap = network capture of malware traffic; STIX 2.1 seen only in a commented-out call).
 
 ## Next
-- tests, docs topic, typecheck/lint/test, push
+- nothing (owner: merge; overview.md topic list mentions are left to the briefing agent)

@@ -32,6 +32,18 @@ function looksLikeHtml(text: string): boolean {
   return /^\s*(<!doctype html|<html|<head|<body)/i.test(text);
 }
 
+/** `a.b.c` → the value at that own-key path of objects (at most 4 keys), or undefined. */
+function resolveSection(data: unknown, section: string): unknown {
+  const keys = section.split('.');
+  if (keys.length > 4 || keys.some(k => k.length === 0)) return undefined;
+  let v: unknown = data;
+  for (const k of keys) {
+    if (!v || typeof v !== 'object' || Array.isArray(v) || !Object.hasOwn(v, k)) return undefined;
+    v = (v as Record<string, unknown>)[k];
+  }
+  return v;
+}
+
 function typeOf(v: unknown): string {
   return Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v;
 }
@@ -42,14 +54,14 @@ export const getAnalysisFile = defineTool({
   description: 'A bounded excerpt of one report file from an analysis archive. path is one of: logs/summary_v2.json '
     + '(full behaviour summary, current servers), logs/summary.json (older servers), additional/vti_result.json, '
     + 'additional/yara_result.json, logs/stix-report.xml (STIX 1). JSON: without `section` you get the top-level keys '
-    + '(type, size) and a short overview; with `section` (a top-level key) that part, arrays paged by offset/limit. '
+    + '(type, size) and a short overview; with `section` (a key, or a dotted path of up to 4 keys like "vti.matches") that part, arrays paged by offset/limit. '
     + `XML: ${XML_CHARS_PER_REPLY} characters from offset (next_offset continues). Never returns samples or dropped files. `
     + 'not_found = this analysis has no such file (static runs have no summary; try logs/summary.json on old servers). '
     + 'Args: analysis_id, path, section?, offset?, limit?.',
   input: z.object({
     analysis_id: z.number().int().positive().max(2 ** 53 - 1).describe('VMRay analysis id (from list_analyses / get_analysis).'),
     path: z.enum(PATHS).describe('Archive path, from the fixed list.'),
-    section: z.string().trim().min(1).max(100).optional().describe('JSON only: a top-level key to return.'),
+    section: z.string().trim().min(1).max(100).optional().describe('JSON only: a top-level key, or a dotted key path (≤ 4 keys), to return.'),
     offset: z.number().int().min(0).max(1_000_000_000).optional().describe('JSON array section: first item; XML: first character (default 0).'),
     limit: z.number().int().optional().describe('JSON array section: items per page (1-100, default 20).'),
   }),
@@ -122,10 +134,10 @@ export const getAnalysisFile = defineTool({
         next: topLevel.filter(t => t.type === 'array' || t.type === 'object').slice(0, 3).map(t => `get_analysis_file { analysis_id: ${id}, path: "${path}", section: "${t.key}" }`),
       };
     } else {
-      if (!obj || !Object.hasOwn(obj, args.section)) {
-        throw new ToolError('invalid_argument', `section: ${path} has no such top-level key; call without section to list them`, false);
+      const value = resolveSection(data, args.section);
+      if (value === undefined) {
+        throw new ToolError('invalid_argument', `section: ${path} has no such key path; call without section to list the top-level keys`, false);
       }
-      const value = obj[args.section];
       const isArr = Array.isArray(value);
       const section = isArr ? paged((value as unknown[]).map(i => compact(i, 4, 20, 500)), offset, limit) : compact(value, 5, 20, 500);
       out = {
