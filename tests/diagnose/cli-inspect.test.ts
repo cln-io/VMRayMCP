@@ -436,7 +436,8 @@ describe('screen and redaction', () => {
         expect([tag, c.includes('\u001b[8m'), c.includes('\u001b[30;40m'), c.includes('\u001b[32mOK')]).toEqual([tag, false, false, false]);
         if (same.includes(argv)) {
           const plainOut = (await cli(argv, { env: e2, color: false })).out;
-          expect([tag, stripped]).toEqual([tag, plainOut]);
+          const noMs = (t: string): string => t.replace(/\b\d+ ms\b/g, 'N ms'); // latencies differ run to run
+          expect([tag, noMs(stripped)]).toEqual([tag, noMs(plainOut)]);
         }
       }
       // the planted text was really read and printed, neutralised
