@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 370 270" width="370" height="270" role="img" aria-label="VMRay MCP mark">
+  <title>VMRay MCP mark</title>
+  <g shape-rendering="geometricPrecision">
+    <polygon fill="#043d5d" points="10,260 120,10 138,10 248,260"/>
+    <polygon fill="#043d5d" points="122,260 232,10 250,10 360,260"/>
+    <polygon fill="#7594a6" points="122,260 185,116.82 248,260"/>
+    <polygon fill="#7594a6" points="122,116.82 185,116.82 216.5,188.41 185,260"/>
+    <polygon fill="#7594a6" points="153.5,188.41 185,116.82 248,116.82 185,260"/>
+    <polygon fill="#cdd8df" points="153.5,188.41 185,116.82 216.5,188.41 185,260"/>
+  </g>
+</svg>

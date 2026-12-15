@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/vmraymcp-logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/logo/vmraymcp-logo-light.svg">
+    <img alt="VMRay MCP" src="docs/logo/vmraymcp-logo-light.svg" height="84">
+  </picture>
+</p>
+
 # vmray-mcp
 
 An MCP (Model Context Protocol) server that gives chatbots and agents access to a **VMRay** malware-analysis
