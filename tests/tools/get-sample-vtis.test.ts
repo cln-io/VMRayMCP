@@ -1,9 +1,11 @@
-import { describe, expect, it } from '@jest/globals';
+import { afterEach, describe, expect, it } from '@jest/globals';
+import { analysisVtisCapability, resetAnalysisVtisRoute } from '../../src/vmray/api/analysis-reads.js';
 import { useAnalysesHarness, replyBytes, SMALL_BUDGET } from '../helpers/analyses-kit.js';
 import { ok, REPLIES } from '../helpers/fake-vmray.js';
 import { BIG_SAMPLE } from '../helpers/fake-vmray-analyses.js';
 
 const k = useAnalysesHarness();
+afterEach(() => { resetAnalysisVtisRoute(); });
 
 describe('get_sample_vtis', () => {
   it('reads a finished sample\'s VTIs live, then from the cache', async () => {
@@ -34,6 +36,42 @@ describe('get_sample_vtis', () => {
     expect(run.json).toMatchObject({ verdict_final: false, pending: true });
     await k.call('get_sample_vtis', { analysis_id: 9102 });
     expect(k.h.fake.count('GET', '/rest/analysis/9102/vtis')).toBe(2);
+  });
+
+  it('per analysis: says the per-analysis read served it', async () => {
+    const r = await k.call('get_sample_vtis', { analysis_id: 9101 });
+    expect(r.json).toMatchObject({ vti_source: 'analysis_vtis', total: 2 });
+    expect(analysisVtisCapability()).toBe('present');
+    expect((await k.call('get_sample_vtis', { analysis_id: 9101 })).json).toMatchObject({ source: 'cache', vti_source: 'analysis_vtis' });
+  });
+
+  it('per analysis without the per-analysis route (2026.4.0): the sample\'s /vtis filtered by analysis_ids, remembered, cached as such', async () => {
+    k.h.fake.route('GET', '/rest/analysis/:id/vtis', () => REPLIES.notFoundEnvelope());
+    // the row shape 2026.4.0 answered: an object { status, threat_indicators }, rows carrying analysis_ids
+    k.h.fake.route('GET', '/rest/sample/:id/vtis', () => ok({ status: 'ok', threat_indicators: [
+      { id: 1, category: 'Mine', operation: 'Op a', score: 4, analysis_ids: [9101, 9104] },
+      { id: 2, category: 'Other analysis', operation: 'Op b', score: 5, analysis_ids: [9104] },
+      { id: 3, category: 'No ids', operation: 'Op c', score: 5 },
+      { id: 4, category: 'Mine too', operation: 'Op d', score: 2, analysis_ids: [9101] },
+    ] }));
+    const r = await k.call('get_sample_vtis', { analysis_id: 9101 });
+    expect(r.isError).toBe(false);
+    expect(r.json).toMatchObject({ vti_source: 'sample_vtis_filtered', total: 2, max_score: 4, verdict_final: true, source: 'live' });
+    expect(r.json.items.map((v: any) => v.category)).toEqual(['Mine', 'Mine too']);
+    expect(analysisVtisCapability()).toBe('absent');
+    // remembered: the next analysis goes straight to the sample read
+    const other = await k.call('get_sample_vtis', { analysis_id: 9104 });
+    expect(other.json).toMatchObject({ vti_source: 'sample_vtis_filtered', total: 2 });
+    expect(k.h.fake.count('GET', '/rest/analysis/9104/vtis')).toBe(0);
+    // cached as the filtered list, with its source
+    const again = await k.call('get_sample_vtis', { analysis_id: 9101 });
+    expect(again.json).toMatchObject({ source: 'cache', vti_source: 'sample_vtis_filtered', total: 2 });
+  });
+
+  it('a 404 for an analysis that does not exist is not_found and teaches nothing about the route', async () => {
+    expect((await k.call('get_sample_vtis', { analysis_id: 9999 })).json.error).toBe('not_found');
+    expect(analysisVtisCapability()).toBeNull();
+    expect(k.h.fake.count('GET', '/rest/sample/1101/vtis')).toBe(0);
   });
 
   it('falls back to /threat_indicators on an older server', async () => {

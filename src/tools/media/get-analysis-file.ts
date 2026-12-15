@@ -85,7 +85,8 @@ export const getAnalysisFile = defineTool({
       });
     } catch (e) {
       if (isVmrayError(e) && e.kind === 'not_found') {
-        throw new ToolError('not_found', `analysis ${id} has no ${path} (or the analysis does not exist): check get_analysis; for the behaviour summary use get_analysis_summary`, false, { upstream: e.endpoint });
+        const vtiHint = path === 'additional/vti_result.json' ? `; for its VTIs use get_sample_vtis { analysis_id: ${id} } (a web analysis on 2026.4.0 had none)` : '';
+        throw new ToolError('not_found', `analysis ${id} has no ${path} (or the analysis does not exist): check get_analysis; for the behaviour summary use get_analysis_summary${vtiHint}`, false, { upstream: e.endpoint });
       }
       if (isVmrayError(e) && e.kind === 'too_large') {
         throw new ToolError('upstream_too_large', `${path} of analysis ${id} is larger than VMRAY_MCP_MAX_REPORT_BYTES; open the analysis in the VMRay web UI`, false, { upstream: e.endpoint });

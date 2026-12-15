@@ -3,7 +3,10 @@
  *  - GET /rest/analysis/{id}: one analysis record (object); VMRay-envelope 404 = no such analysis;
  *  - GET /rest/analysis/sample/{id}, /rest/analysis/submission/{id}: the analyses of a sample / submission (array,
  *    bounded through listBounded);
- *  - GET /rest/analysis/{id}/vtis: the VTIs of one analysis (array, or an object carrying `threat_indicators`);
+ *  - GET /rest/analysis/{id}/vtis: the VTIs of one analysis (array, or an object carrying `threat_indicators`). Seen
+ *    only in vendor code; when it answers 404 for an analysis that exists, the tool reads the sample's /vtis and keeps
+ *    the rows whose `analysis_ids` name the analysis, and remembers per process (per VMRay base URL) that the route
+ *    is absent (analysisVtisRoute / noteAnalysisVtisRoute, like the list capabilities in paging.ts);
  *  - GET /rest/sample/{id}/threat_indicators: the older spelling of /vtis (`data.threat_indicators`);
  *  - GET /rest/sample/{id}/iocs?all_artifacts=true: IOCs plus the non-IOC artifacts.
  * (GET /rest/sample/{id}/iocs, /vtis, /mitre_attack themselves are in samples.ts.)
@@ -31,6 +34,35 @@ export async function getSampleThreatIndicators(vm: Vmray, sampleId: number): Pr
 
 export async function getSampleIocsAllArtifacts(vm: Vmray, sampleId: number): Promise<VmrayReply<Record<string, unknown>>> {
   return vm.getJson(`/rest/sample/${seg(sampleId)}/iocs`, 'object', { query: { all_artifacts: 'true' }, endpoint: 'GET sample/{id}/iocs?all_artifacts' });
+}
+
+/** Whether GET /rest/analysis/{id}/vtis answered on this VMRay: 'absent' = a 404 for an analysis that exists. */
+export type AnalysisVtisRoute = 'present' | 'absent';
+const analysisVtisRoutes = new Map<string, AnalysisVtisRoute>();
+
+export function analysisVtisRoute(vm: Vmray): AnalysisVtisRoute | null {
+  return analysisVtisRoutes.get(vm.baseUrl) ?? null;
+}
+
+export function noteAnalysisVtisRoute(vm: Vmray, route: AnalysisVtisRoute): void {
+  analysisVtisRoutes.set(vm.baseUrl, route);
+}
+
+/** What this process has learned (diagnostics, the live check): `null` = not tried yet. */
+export function analysisVtisCapability(): AnalysisVtisRoute | null {
+  const all = [...analysisVtisRoutes.values()];
+  return all.length ? all[all.length - 1] : null;
+}
+
+/** Tests only. */
+export function resetAnalysisVtisRoute(): void {
+  analysisVtisRoutes.clear();
+}
+
+/** The rows of a VTI reply that belong to one analysis (`analysis_ids` lists it; rows without the list are dropped). */
+export function vtiRowsOfAnalysis(rows: unknown[], analysisId: number): unknown[] {
+  return rows.filter(r => r !== null && typeof r === 'object' && Array.isArray((r as Record<string, unknown>).analysis_ids)
+    && ((r as Record<string, unknown>).analysis_ids as unknown[]).some(x => x === analysisId || x === String(analysisId)));
 }
 
 /** A VTI reply is an array, or an object whose `threat_indicators` (or `vtis`) is the array. */

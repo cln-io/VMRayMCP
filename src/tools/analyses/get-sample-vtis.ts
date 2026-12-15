@@ -1,23 +1,45 @@
 /**
  * get_sample_vtis: VMRay Threat Indicators (behaviour findings) of a sample or of one analysis.
  * GET /rest/sample/{id}/vtis (fallback /threat_indicators on older servers) | GET /rest/analysis/{id}/vtis; each an
- * array or an object holding it (vtiRows; production 2026.4.0 refused the array-only read of /vtis, shape unverified).
- * Cached only when final (sample: a finished submission; analysis: its job finished). Paged locally.
+ * array or an object holding it (vtiRows; 2026.4.0: /rest/sample/{id}/vtis is `{ status, threat_indicators }`).
+ * Per analysis: /rest/analysis/{id}/vtis (vendor code only) first; a 404 for an analysis that exists = the route is
+ * absent here (remembered per process): the sample's /vtis, rows whose `analysis_ids` name the analysis (the row shape
+ * L14 proved on 2026.4.0). `vti_source` says which served the answer. Cached only when final (sample: a finished
+ * submission; analysis: judgeAnalysisFinal). Paged locally.
  */
 import { z } from 'zod';
 import { cacheKey } from '../../cache/index.js';
 import { ToolError } from '../../mcp/errors.js';
 import { defineTool } from '../../mcp/registry.js';
 import type { Source } from '../../mcp/reply.js';
-import { getAnalysisVtis, getSampleThreatIndicators, vtiRows } from '../../vmray/api/analysis-reads.js';
+import { analysisVtisRoute, getAnalysisVtis, getSampleThreatIndicators, noteAnalysisVtisRoute, vtiRows, vtiRowsOfAnalysis } from '../../vmray/api/analysis-reads.js';
 import { getSampleVtis as fetchSampleVtis } from '../../vmray/api/samples.js';
 import type { VmrayReply } from '../../vmray/client.js';
 import { VmrayError } from '../../vmray/errors.js';
 import { finalFields, loadAnalysis, normalizeVti, notFoundAs, pageReply, readSampleScoped, type FinalFields, type Vti } from '../shared/analysis-state.js';
-import { readThrough } from '../shared/sample-state.js';
+import type { ToolContext } from '../../mcp/registry.js';
 
 const ID = z.number().int().positive().max(2 ** 53 - 1);
 type VtiData = Record<string, unknown> | unknown[];
+/** Which read served a per-analysis answer. */
+type VtiSource = 'analysis_vtis' | 'sample_vtis_filtered';
+
+/** A 404 / 405 (with or without VMRay's envelope): the route or the object is not there. */
+const isAbsent = (e: unknown): boolean => e instanceof VmrayError && (e.kind === 'not_found' || (e.kind === 'http' && (e.status === 404 || e.status === 405)));
+
+/** GET /rest/sample/{id}/vtis, on older servers /threat_indicators (its own not_found then means the sample is unknown). */
+async function sampleVtiReply(ctx: ToolContext, sid: number): Promise<VmrayReply<VtiData>> {
+  let reply: VmrayReply<VtiData>;
+  try {
+    reply = await fetchSampleVtis(ctx.vmray, sid);
+  } catch (e) {
+    if (isAbsent(e)) reply = await getSampleThreatIndicators(ctx.vmray, sid);
+    else throw e;
+  }
+  // An object without a VTI list is refused BEFORE the cache rule sees it
+  if (!vtiRows(reply.data)) throw new ToolError('upstream_unavailable', 'VMRay answered with something that is not a VTI list', true);
+  return reply;
+}
 
 export const getSampleVtis = defineTool({
   name: 'get_sample_vtis',
@@ -27,6 +49,8 @@ export const getSampleVtis = defineTool({
     + 'classifications, threat names, analysis_ids. Sorted by score, strongest first; filter with min_score. '
     + '`verdict_final: false` = still being analysed (findings may grow; not cached). An empty list on a finished '
     + 'sample means no behaviour finding, which is NOT the same as clean (a verdict can come from a child sample). '
+    + 'With analysis_id, vti_source says what served it: analysis_vtis (VMRay\'s per-analysis read) or '
+    + 'sample_vtis_filtered (the sample\'s VTIs that name this analysis; VMRay versions without the per-analysis read). '
     + 'Args: sample_id | analysis_id (exactly one), min_score (1-5), limit (1-100, default 30), offset, fresh.',
   input: z.object({
     sample_id: ID.optional().describe('VTIs of this sample (all its analyses).'),
@@ -48,40 +72,53 @@ export const getSampleVtis = defineTool({
     let source: Source;
     let fetchedAt: string;
     let partial: string[] = [];
+    let vtiSource: VtiSource | null = null;
     if (args.sample_id !== undefined) {
       const sid = args.sample_id;
       const r = await readSampleScoped<VtiData>(ctx, {
         key: cacheKey.sampleVtis(sid), kind: 'sample_vtis', sampleId: sid, fresh: args.fresh === true, what: 'VTIs',
-        fetch: async (): Promise<VmrayReply<VtiData>> => {
-          let reply: VmrayReply<VtiData>;
-          try {
-            reply = await fetchSampleVtis(ctx.vmray, sid);
-          } catch (e) {
-            // Older servers: /vtis absent → /threat_indicators (its own not_found then means the sample is unknown)
-            if (e instanceof VmrayError && (e.kind === 'not_found' || (e.kind === 'http' && (e.status === 404 || e.status === 405)))) reply = await getSampleThreatIndicators(ctx.vmray, sid);
-            else throw e;
-          }
-          // An object without a VTI list is refused BEFORE the cache rule sees it
-          if (!vtiRows(reply.data)) throw new ToolError('upstream_unavailable', 'VMRay answered with something that is not a VTI list', true);
-          return reply;
-        },
+        fetch: () => sampleVtiReply(ctx, sid),
       });
       data = r.data; source = r.source; fetchedAt = r.fetched_at; partial = r.state.partial;
       fin = finalFields(r.state.finished, r.state.pending_submission_id, `sample ${sid}`);
     } else {
       const aid = args.analysis_id as number;
+      const key = cacheKey.analysisVtis(aid);
+      const hit = args.fresh === true ? null : ctx.cache.get<VtiData>(key);
       let finished: boolean | null = true;
-      let r;
-      try {
-        r = await readThrough<VtiData>(ctx, {
-          key: cacheKey.analysisVtis(aid), kind: 'analysis_vtis', sampleId: null, fresh: args.fresh === true,
-          fetch: () => getAnalysisVtis(ctx.vmray, aid),
-          isFinal: async () => { finished = (await loadAnalysis(ctx, aid)).finished; return finished === true; },
-        });
-      } catch (e) {
-        notFoundAs(e, `analysis ${aid}`, { analysis_id: aid });
+      if (hit) {
+        data = hit.data; source = 'cache'; fetchedAt = hit.fetchedAt;
+        vtiSource = !Array.isArray(hit.data) && hit.data.vti_source === 'sample_vtis_filtered' ? 'sample_vtis_filtered' : 'analysis_vtis';
+      } else {
+        let reply: VmrayReply<VtiData> | null = null;
+        if (analysisVtisRoute(ctx.vmray) !== 'absent') {
+          try {
+            reply = await getAnalysisVtis(ctx.vmray, aid);
+          } catch (e) {
+            if (!isAbsent(e)) notFoundAs(e, `analysis ${aid}`, { analysis_id: aid });
+          }
+        }
+        // the record: finality (cache rule), and on the fallback the sample; an unknown analysis is not_found here
+        const loaded = await loadAnalysis(ctx, aid);
+        finished = loaded.finished;
+        let project: ((d: VtiData) => VtiData) | undefined;
+        if (reply) {
+          noteAnalysisVtisRoute(ctx.vmray, 'present');
+          if (!vtiRows(reply.data)) throw new ToolError('upstream_unavailable', 'VMRay answered with something that is not a VTI list', true);
+          vtiSource = 'analysis_vtis';
+        } else {
+          // 404 for an analysis that exists: no per-analysis route on this VMRay (remembered for the process)
+          noteAnalysisVtisRoute(ctx.vmray, 'absent');
+          const sid = loaded.analysis.sample_id;
+          if (sid === null) throw new ToolError('upstream_unavailable', `VMRay has no per-analysis VTI read and the record of analysis ${aid} names no sample; use get_analysis_summary { analysis_id: ${aid} }`, false, { analysis_id: aid });
+          reply = await sampleVtiReply(ctx, sid);
+          project = d => ({ threat_indicators: vtiRowsOfAnalysis(vtiRows(d) ?? [], aid), vti_source: 'sample_vtis_filtered' });
+          vtiSource = 'sample_vtis_filtered';
+        }
+        ctx.cache.put<VtiData, VtiData>(key, reply, { kind: 'analysis_vtis', sampleId: null, final: finished === true, ...(project ? { project } : {}) });
+        data = project ? project(reply.data) : reply.data;
+        source = 'live'; fetchedAt = reply.fetchedAt;
       }
-      data = r.data; source = r.source; fetchedAt = r.fetched_at;
       fin = finalFields(finished, null, `analysis ${aid}`);
     }
     const rows = vtiRows(data);
@@ -95,6 +132,7 @@ export const getSampleVtis = defineTool({
       ...fin,
       max_score: all.length ? all[0].score : null,
       ...(partial.length ? { partial } : {}),
+      ...(vtiSource ? { vti_source: vtiSource } : {}),
       source, fetched_at: fetchedAt,
       follow_up: args.sample_id !== undefined ? [`get_sample_mitre { sample_id: ${args.sample_id} }`, `get_sample_iocs { sample_id: ${args.sample_id} }`] : [`get_analysis_summary { analysis_id: ${args.analysis_id} }`],
     });
