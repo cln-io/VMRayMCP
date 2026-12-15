@@ -22,7 +22,7 @@ import type { ServerDeps } from './mcp/registry.js';
 import { inProcessRpc } from './selftest.js';
 import { listCapabilities } from './vmray/api/paging.js';
 import { setLogSink, type LogSink } from './log.js';
-import { analysisFinished } from './tools/shared/analysis-state.js';
+import { analysisFinished, judgeAnalysisFinal } from './tools/shared/analysis-state.js';
 import { ALL_TOOLS } from './tools/index.js';
 import { VmrayClient } from './vmray/client.js';
 import { VmrayError } from './vmray/errors.js';
@@ -39,6 +39,8 @@ const word = (v: unknown): string | null => (typeof v === 'string' && /^[A-Za-z0
 const typeOf = (v: unknown): string => (v === undefined ? 'absent' : v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
 /** Key NAMES of an object (never values), only name-shaped ones, at most 25. */
 const keysOf = (v: unknown): string[] => (v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).filter(k => /^[A-Za-z0-9_]{1,60}$/.test(k)).slice(0, 25) : []);
+/** ALL key NAMES of an object (never values), name-shaped ones only, at most 150 (an analysis record has ~65). */
+const allKeysOf = (v: unknown): string[] => (v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).filter(k => /^[A-Za-z0-9_]{1,60}$/.test(k)).slice(0, 150) : []);
 /** Ids of a list reply's rows (numbers only, at most 5). */
 const idsIn = (data: unknown, key: string): number[] => (Array.isArray(data) ? data.map(r => (r && typeof r === 'object' ? (r as Json)[key] : undefined)).filter((x): x is number => typeof x === 'number').slice(0, 5) : []);
 
@@ -154,18 +156,23 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
     });
   }
 
-  // L8 analyses: job status words known to the finished rule, analysis_tags shape. 2026.4.0 answered no status word
-  // at all (job_status null on every row): the facts below name which status-like keys the list row and the
-  // record carry, so the next run says whether the field moved, is record-only or is gone.
+  // L8 analyses: how each one is judged finished. 2026.4.0 answered no status word at all (neither list row nor
+  // record carries analysis_job_status), so the finish rule falls back to the parent submission + a result field
+  // (judgeAnalysisFinal). Facts: every key NAME of one record (never values), whether it names its submission, that
+  // submission's finished flag, which rule judged it and why, the words of its *_state / *_status keys (status
+  // vocabulary, bounded by word()) and per row which rule judged the listed analyses.
   const finishedSub = subs.find(s => s.finished === true && typeof s.sample_id === 'number');
   let analyses: Json[] = [];
-  /** Analyses of the finished submission: done when the submission is done (used for L11-L13 when no row has a status). */
+  /** Analyses listed for the finished submission itself (0 when its sample's analyses came from another submission). */
   let ofFinishedSubmission: Json[] = [];
   const statusKeys = (v: unknown): Record<string, string> => Object.fromEntries(keysOf(v).filter(k => /status|state|result|finish|done|complete/i.test(k)).map(k => [k, typeOf((v as Json)[k])]));
+  const stateWords = (v: unknown): Record<string, string | null> => Object.fromEntries(allKeysOf(v).filter(k => /_(state|status)$/.test(k)).map(k => [k, word((v as Json)[k])]));
   if (!finishedSub) add('L8', 'skipped', { note: 'no finished submission listed' });
   else {
     const la = await tool('list_analyses', { sample_id: finishedSub.sample_id, limit: 20 });
     analyses = la.ok ? (la.json.items ?? []) : [];
+    const bySub = await tool('list_analyses', { submission_id: finishedSub.submission_id, limit: 20 });
+    ofFinishedSubmission = bySub.ok ? (bySub.json.items ?? []) : [];
     if (!la.ok) failed('L8', la);
     else {
       const words = [...new Set(analyses.map(a => word(a.job_status)).filter((w): w is string => w !== null))];
@@ -175,15 +182,28 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
       const recData = rec && !('error' in rec) ? rec.data as Json : null;
       const rawRow = await raw(`/rest/analysis/sample/${finishedSub.sample_id}`, { _limit: 1, _order: 'asc' });
       const rowData = 'error' in rawRow || !Array.isArray(rawRow.data) ? null : rawRow.data[0];
-      add('L8', analyses.length === 0 ? 'skipped' : unknown.length === 0 && missing === 0 ? 'as_built' : 'differs', {
+      const parentId = recData && typeof recData.analysis_submission_id === 'number' ? recData.analysis_submission_id : null;
+      const parent = parentId !== null ? await raw(`/rest/submission/${parentId}`) : null;
+      const parentFinished = parent && !('error' in parent) && typeof (parent.data as Json).submission_finished === 'boolean' ? (parent.data as Json).submission_finished as boolean : null;
+      const judged = recData ? judgeAnalysisFinal(recData, parentFinished) : null;
+      const byRule = (rows: Json[]): Record<string, number> => {
+        const out: Record<string, number> = {};
+        for (const a of rows) { const k = a.finished === true ? `final_by_${a.finished_by ?? 'unknown'}` : a.finished === false ? 'running' : 'unproven'; out[k] = (out[k] ?? 0) + 1; }
+        return out;
+      };
+      const unproven = analyses.filter(a => a.finished !== true && a.finished !== false).length;
+      add('L8', analyses.length === 0 ? 'skipped' : unproven === 0 ? 'as_built' : 'differs', {
         analyses: analyses.length, job_status_words: words, unknown_status_words: unknown, job_status_missing: missing,
+        rows_judged: byRule(analyses), analyses_of_finished_submission: ofFinishedSubmission.length,
         list_row_status_keys: rowData ? statusKeys(rowData) : 'unreadable', record_status_keys: recData ? statusKeys(recData) : 'unreadable',
         record_job_status: recData ? word(recData.analysis_job_status) : null,
+        record_keys: recData ? allKeysOf(recData) : 'unreadable', record_state_words: recData ? stateWords(recData) : 'unreadable',
+        record_submission_id_present: parentId !== null,
+        parent_submission_finished: parent === null ? 'not_read' : 'error' in parent ? { error_kind: parent.error, status: parent.status } : parentFinished,
+        record_final: judged ? { finished: judged.finished, rule: judged.rule, reason: judged.reason } : 'unreadable',
         analysis_tags: recData ? typeOf(recData.analysis_tags) : 'unreadable', analyzers: [...new Set(analyses.map(a => word(a.analyzer)))],
       });
     }
-    const bySub = await tool('list_analyses', { submission_id: finishedSub.submission_id, limit: 20 });
-    ofFinishedSubmission = bySub.ok ? (bySub.json.items ?? []) : [];
   }
 
   // L9 jobs: status words of running work (often nothing is running)
@@ -203,12 +223,13 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
     add('L10', bySub.ok ? 'as_built' : 'differs', { by_submission: bySub.ok ? (bySub.json.items ?? []).length : bySub.json.error, by_sample: bySample.ok ? (bySample.json.items ?? []).length : bySample.json.error });
   }
 
-  // L11 summary file: version, field names (sections non-empty). An analysis counts as finished by its own status
-  // word, else (no row carries one, see L8) by belonging to a finished submission.
-  const pickedByStatus = analyses.find(a => analysisFinished(a.job_status) === true);
-  const finishedAnalysis = pickedByStatus ?? ofFinishedSubmission[0];
-  const isDone = (a: Json): boolean => analysisFinished(a.job_status) === true || ofFinishedSubmission.some(b => b.analysis_id === a.analysis_id);
-  const pickedBy = pickedByStatus ? 'job_status' : finishedAnalysis ? 'finished_submission' : undefined;
+  // L11 summary file: version, field names (sections non-empty). L11-L13 take an analysis the finish rule judged
+  // finished (list_analyses `finished: true`; `finished_by` says by which rule: its own status word, or its finished
+  // parent submission + a result field). Nothing judged finished = skipped (never guessed).
+  const pool = [...analyses, ...ofFinishedSubmission.filter(b => !analyses.some(a => a.analysis_id === b.analysis_id))];
+  const isDone = (a: Json): boolean => a.finished === true;
+  const finishedAnalysis = pool.find(isDone);
+  const pickedBy = finishedAnalysis ? finishedAnalysis.finished_by ?? 'unknown' : undefined;
   if (!finishedAnalysis) add('L11', 'skipped', { note: 'no finished analysis listed' });
   else {
     const s = await tool('get_analysis_summary', { analysis_id: finishedAnalysis.analysis_id, limit: 1 });
@@ -219,7 +240,7 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
       add('L11', overviewVerdict && overviewVerdict !== 'unknown' ? 'as_built' : 'differs', { picked_by: pickedBy, summary_version: s.json.summary_version ?? null, analyzer: word(finishedAnalysis.analyzer), overview_verdict: overviewVerdict, section_totals: totals });
     }
     const f = await tool('get_analysis_file', { analysis_id: finishedAnalysis.analysis_id, path: 'additional/vti_result.json', limit: 1 });
-    add('L12', f.ok ? 'as_built' : f.json.error === 'not_found' ? 'differs' : 'error', { vti_result: f.ok ? 'readable' : f.json.error });
+    add('L12', f.ok ? 'as_built' : f.json.error === 'not_found' ? 'differs' : 'error', { picked_by: pickedBy, vti_result: f.ok ? 'readable' : f.json.error });
   }
   if (!finishedAnalysis) add('L12', 'skipped', { note: 'no finished analysis listed' });
 
@@ -229,12 +250,11 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
     const r = await tool('list_analysis_screenshots', { analysis_id: a.analysis_id, limit: 1 });
     return r.ok ? { available: r.json.available, total: r.json.total ?? 0, readable: r.json.readable ?? 0, ignored_entries: r.json.ignored_entries ?? 0 } : String(r.json.error);
   };
-  const pool = [...analyses, ...ofFinishedSubmission.filter(b => !analyses.some(a => a.analysis_id === b.analysis_id))];
   const dyn = await shotOf(pool.find(a => a.analyzer === 'vmray' && isDone(a)));
   const web = await shotOf(pool.find(a => a.analyzer === 'vmray_web' && isDone(a)));
   /** A listed analysis whose archive is there but holds no frame = the layout differs (web analyses are the suspect). */
   const framesOk = (x: Record<string, unknown> | string): boolean => x === 'none listed' || (typeof x !== 'string' && (x.available === false || (x.total as number) > 0));
-  add('L13', dyn === 'none listed' && web === 'none listed' ? 'skipped' : framesOk(dyn) && framesOk(web) ? 'as_built' : 'differs', { dynamic: dyn, web });
+  add('L13', dyn === 'none listed' && web === 'none listed' ? 'skipped' : framesOk(dyn) && framesOk(web) ? 'as_built' : 'differs', { picked_by: pickedBy, dynamic: dyn, web });
 
   // L14 per-sample reads on a finished sample. 2026.4.0: /vtis and /mitre_attack answered upstream_unavailable while
   // /threat_names worked; both are now read as object-or-array. The raw facts (HTTP status, error kind, data shape,
@@ -291,6 +311,29 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
   const cursorOk = (c: Record<string, unknown>): boolean | null => (!('last_id' in c) ? null : [c.last_id, c.min_id].some(x => (x as Json).accepted === true && (x as Json).honoured !== false));
   const both = [cursorOk(capSample), cursorOk(capSub)];
   add('L15', both.includes(false) ? 'differs' : both.every(x => x === null) ? 'skipped' : 'as_built', { sample: capSample, submission: capSub });
+
+  // L16 the cache end to end: one finished analysis read twice through get_analysis. The first read is `fresh`
+  // (VMRay, and stored because the rule judged it final), the second must come from the cache. Facts: both sources,
+  // both latencies in ms, the rule that judged it. TTL 0 = the cache is off: skipped.
+  if (deps.config.cache.ttlSec === 0) add('L16', 'skipped', { note: 'cache disabled (VMRAY_MCP_CACHE_TTL_SEC=0)' });
+  else if (!finishedAnalysis) add('L16', 'skipped', { note: 'no analysis judged finished (see L8 record_final)' });
+  else {
+    const timed = async (args: Record<string, unknown>): Promise<{ r: { ok: boolean; json: Json }; ms: number }> => {
+      const t0 = performance.now();
+      const r = await tool('get_analysis', args);
+      return { r, ms: Math.round(performance.now() - t0) };
+    };
+    const first = await timed({ analysis_id: finishedAnalysis.analysis_id, fresh: true });
+    const second = await timed({ analysis_id: finishedAnalysis.analysis_id });
+    if (!first.r.ok) failed('L16', first.r);
+    else {
+      add('L16', first.r.json.source === 'live' && second.r.json.source === 'cache' ? 'as_built' : 'differs', {
+        object: 'analysis', finished_by: first.r.json.finished_by ?? null, verdict_final: first.r.json.verdict_final ?? null,
+        first_source: first.r.json.source ?? null, second_source: second.r.ok ? second.r.json.source ?? null : second.r.json.error,
+        first_ms: first.ms, second_ms: second.ms,
+      });
+    }
+  }
 
   return items;
 }
