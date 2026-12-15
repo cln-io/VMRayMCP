@@ -146,6 +146,9 @@ _No tools: the group exists so that such a tool would be off by default and audi
 
 ## Connecting a client
 
+Step by step, for the operator and for the chat user (VMRay account, secrets, identity provider, LibreChat entry,
+what to check when sign-in fails): docs/SETUP-GUIDE.md.
+
 The endpoint is `https://<your host>/mcp`. Clients that support MCP authorization discover the authorization
 server from `/.well-known/oauth-protected-resource/mcp` and sign the user in. The token must be issued for the
 resource URL (`MCP_RESOURCE_URL`) and carry the scope `MCP_REQUIRED_SCOPE` (default `vmray-mcp`).
