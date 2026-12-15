@@ -15,7 +15,7 @@ import { openDb } from '../../src/cache/db.js';
 import { History } from '../../src/cache/history.js';
 import { runCli, type CliIo } from '../../src/cli/commands.js';
 import { checkGetPath, endpointTemplate } from '../../src/cli/live.js';
-import { terminalSafe } from '../../src/cli/output.js';
+import { newOut, paint, terminalSafe } from '../../src/cli/output.js';
 import { nearest } from '../../src/cli/inspect.js';
 import { EventStore } from '../../src/diagnose/events.js';
 import { setLogSink, type LogRecord } from '../../src/log.js';
@@ -393,8 +393,56 @@ describe('screen and redaction', () => {
     } finally { fake.reset(); }
   });
 
-  test('the output choke point: only this CLI\'s own colour codes pass, and only with colour on', () => {
-    expect(terminalSafe(`a\u001b[31mred\u001b[0m${EVIL}\tb\n`, true)).toBe('a\u001b[31mred\u001b[0m?[2J?]0;pwned??X?31m?\tb\n');
+  test('the output choke point: every control character goes, then only paint()\'s own sentinels become colour', () => {
+    const o = newOut(true);
+    const red = paint(o, 'red', 'red');
+    expect(red).not.toContain('\u001b');
+    expect(terminalSafe(`a${red}${EVIL}\tb\n`, true)).toBe('a\u001b[31mred\u001b[0m?[2J?]0;pwned??X?31m?\tb\n');
+    expect(terminalSafe(`a${red}`, false)).toBe('ared');
+    // a real SGR sequence in the text never passes, colour on or off (content could recolour, hide or fake a line)
+    expect(terminalSafe('a\u001b[31mred\u001b[0m', true)).toBe('a?[31mred?[0m');
     expect(terminalSafe('a\u001b[31mred\u001b[0m', false)).toBe('a?[31mred?[0m');
+    // planted sentinel characters without the process nonce stay text; the marker itself becomes ?
+    expect(terminalSafe('x\uE000\uE100\uE100\uE100\uE100\uE100\uE100\uE100\uE100\uE012y', true)).toBe('x?\uE100\uE100\uE100\uE100\uE100\uE100\uE100\uE100\uE012y');
+  });
+
+  // SGR content: hide (8), black on black (30;40), a fake OK line; plus a planted sentinel (marker, PUA run, code point)
+  const SGR_EVIL = '\u001b[8m\u001b[30;40m\u001b[32mOK\u001b[0m\uE000\uE1AB\uE1AB\uE1AB\uE1AB\uE1AB\uE1AB\uE1AB\uE1AB\uE012\uE011';
+  // eslint-disable-next-line no-control-regex -- this CLI's own colour codes, exactly
+  const OWN_SGR = /\u001b\[(?:0|1|31|32|33|34|90)m/g;
+
+  test('with colour on, SGR sequences and sentinel characters planted in DB values, VMRay replies and argv never become colour', async () => {
+    const copy = path.join(dir, 'sgr.db');
+    fs.copyFileSync(dbPath, copy);
+    const db = new DatabaseSync(copy);
+    db.prepare("INSERT INTO cache_objects (key, kind, sample_id, data, bytes, fetched_at, hits) VALUES (?, 'sample', 79, ?, 10, ?, 0)")
+      .run(`sample:79${SGR_EVIL}`, JSON.stringify({ verdict: `malicious${SGR_EVIL}`, sample_filename: SGR_EVIL }), iso(1000));
+    db.prepare("INSERT INTO history (at, actor, tool, action, object_type, object_id, verdict) VALUES (?, ?, ?, 'fetch', 'sample', ?, ?)").run(iso(1000), SGR_EVIL, `get_sample${SGR_EVIL}`, `79${SGR_EVIL}`, SGR_EVIL);
+    new EventStore(db, { maxRows: 1000, retentionDays: 14, now: () => NOW }).add({ type: 'log', level: 'error', msg: `cache write failed${SGR_EVIL}`, detail: { ch: 'cache' }, at: iso(500) });
+    db.close();
+    fake.route('GET', '/rest/sample/4243', () => ({ body: { result: 'ok', data: { sample_id: 4243, verdict: `clean${SGR_EVIL}`, [`odd${SGR_EVIL}`]: SGR_EVIL } } }));
+    fake.route('GET', '/rest/system_info', () => ({ body: { result: 'ok', data: { version: `2026${SGR_EVIL}`, api_items_per_request: 100 } } }));
+    const e2 = { ...env, VMRAY_MCP_DB_PATH: copy };
+    // deterministic commands: colour-on output minus this CLI's own codes is byte-equal to the colour-off output
+    const same: string[][] = [['store'], ['cache', 'list'], ['cache', 'show', 'sample', `79${SGR_EVIL}`], ['history'], ['vmray', 'get', '/rest/sample/4243', '--values'],
+      ['vmray', 'get', `/rest/sample/${SGR_EVIL}`], [`st${SGR_EVIL}ore`], ['cache', `st${SGR_EVIL}`]];
+    const any: string[][] = [['cache', 'stats'], ['live-check', '--only', 'L1'], ['live-check', '--only', 'L1', '--full'], ['cache', 'probe', `get_sample${SGR_EVIL}`, '{}'], ['version']];
+    try {
+      for (const argv of [...same, ...any]) {
+        const tag = argv.join(' ').slice(0, 40);
+        const c = (await cli(argv, { env: e2, color: true })).out;
+        const stripped = c.replace(OWN_SGR, '');
+        expect([tag, unsafe(stripped), stripped.includes('\uE000')]).toEqual([tag, false, false]);
+        expect([tag, c.includes('\u001b[8m'), c.includes('\u001b[30;40m'), c.includes('\u001b[32mOK')]).toEqual([tag, false, false, false]);
+        if (same.includes(argv)) {
+          const plainOut = (await cli(argv, { env: e2, color: false })).out;
+          expect([tag, stripped]).toEqual([tag, plainOut]);
+        }
+      }
+      // the planted text was really read and printed, neutralised
+      const h = (await cli(['history'], { env: e2, color: true })).out;
+      expect(h).toContain('get_sample?[8m?[30;40m?[32mOK?[0m?');
+      expect(h).toMatch(OWN_SGR); // and colour is on: the CLI's own labels are painted
+    } finally { fake.reset(); }
   });
 });

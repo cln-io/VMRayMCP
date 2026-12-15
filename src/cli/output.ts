@@ -1,4 +1,5 @@
 /** Plain aligned output for the diagnose CLI: tables, findings, colour only on a TTY (and never with NO_COLOR). */
+import { randomInt } from 'node:crypto';
 import type { Finding, Severity } from '../diagnose/types.js';
 
 export interface Out {
@@ -12,8 +13,21 @@ export function newOut(color: boolean): Out {
 
 const CODES = { red: 31, green: 32, yellow: 33, blue: 34, gray: 90, bold: 1 } as const;
 
+/**
+ * Colour never travels as an ESC through the CLI's own text. paint() writes a SENTINEL: a private-use-area marker
+ * (U+E000), a per-process random nonce of 8 private-use code points (U+E100-U+E1FF, drawn at module load: content from
+ * VMRay, the DB or argv cannot know it) and one code point naming the SGR code. terminalSafe() first turns EVERY
+ * control character (ESC included, so any SGR content carries) into `?`, and only THEN turns the exact sentinels into
+ * the SGR codes listed here; a planted marker without the nonce stays text (its U+E000 becomes `?`).
+ */
+const SGR = [0, ...Object.values(CODES)] as const;
+const MARK = '\uE000';
+const NONCE = Array.from({ length: 8 }, () => String.fromCharCode(0xE100 + randomInt(256))).join('');
+const sentinel = (code: number): string => `${MARK}${NONCE}${String.fromCharCode(0xE010 + SGR.indexOf(code as (typeof SGR)[number]))}`;
+const SENTINEL_RE = new RegExp(`${MARK}${NONCE}([\uE010-${String.fromCharCode(0xE010 + SGR.length - 1)}])`, 'g');
+
 export function paint(o: Out, c: keyof typeof CODES, s: string): string {
-  return o.color ? `\u001b[${CODES[c]}m${s}\u001b[0m` : s;
+  return o.color ? `${sentinel(CODES[c])}${s}${sentinel(0)}` : s;
 }
 
 const SEV_COLOR: Record<Severity, keyof typeof CODES> = { ok: 'green', info: 'blue', warn: 'yellow', error: 'red' };
@@ -107,12 +121,15 @@ export function isoShort(iso: string | null | undefined): string {
 /**
  * The last line of defence on EVERY byte the CLI writes (runCli wraps io.write with it): C0 controls except tab and
  * newline (so also CR, ESC, BEL), DEL and the C1 range (U+0080-U+009F: a lone U+009B is a CSI on many terminals;
- * JSON.stringify leaves C1 as is) become `?`. With colour on, this module's own SGR sequences (ESC [ digits m) pass —
- * nothing else does, so text from VMRay, the DB or the command line cannot move the cursor, retitle the window
- * (OSC) or clear the screen even where a command forgot plain().
+ * JSON.stringify leaves C1 as is) become `?` — ALL of them, whatever produced them: no ESC in the input survives, so
+ * text from VMRay, the DB or the command line cannot move the cursor, retitle the window (OSC), clear the screen, or
+ * recolour / hide / fake a line (SGR). Only after that are paint()'s sentinels turned into its own SGR codes (with
+ * colour on) or dropped (colour off); a stray sentinel marker becomes `?`.
  */
 // eslint-disable-next-line no-control-regex -- neutralising control characters is the point
-const TERMINAL_UNSAFE = /\u001b\[[0-9;]{1,8}m|[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
+const TERMINAL_UNSAFE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 export function terminalSafe(text: string, allowColor: boolean): string {
-  return text.replace(TERMINAL_UNSAFE, m => (m.length === 1 ? '?' : allowColor ? m : `?${m.slice(1)}`));
+  return text.replace(TERMINAL_UNSAFE, '?')
+    .replace(SENTINEL_RE, (_m, c: string) => (allowColor ? `\u001b[${SGR[c.charCodeAt(0) - 0xE010]}m` : ''))
+    .replaceAll(MARK, '?');
 }
