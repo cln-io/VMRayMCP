@@ -91,3 +91,16 @@ Status: DONE. Commits: dd7bb64 (commands + tests), 5107bcb (docs), cac770e (smok
 Decisions: cache probe uses an in-memory store (the DB stays read-only, so it proves the rule + latency in process,
 not the production cache's contents); vmray get is audited by an `audit` log line on stderr (no DB row: read-only);
 history/user names as user#<tag>, URL lookups as url#<tag>; --url refused for the local-only commands.
+
+## Third production run: L12 per-analysis VTIs, L13 web screenshots; CLI colour hardening (2026-12-15, main)
+- Security finding (be09a8a): terminalSafe let any SGR through with colour on → 381e2f9: every control char (ESC
+  included) becomes ?, then paint()'s private-use sentinels (per-process random nonce) become its own SGR codes;
+  test plants SGR 8 / 30;40 / fake OK + sentinel chars (fails without the fix); 170770d latency-proofs that test.
+- L12 cause: the item read the ARCHIVE FILE additional/vti_result.json (not a VTI endpoint), absent in a web
+  analysis. 97303bb: get_sample_vtis { analysis_id } tries /rest/analysis/{id}/vtis, on 404 for an existing analysis
+  the sample's /vtis filtered by analysis_ids (remembered per process), vti_source in the reply.
+- L13 cause: frame rule only screenshots/<n>.png; BaitBox resolves via index.log basenames (screen_<n>.png).
+  cf1a658: any image basename under screenshots/, ignored_shapes (name patterns only).
+- Live check L12/L13 + LIVE-CHECKS third run + topic/TOOLS-PLAN docs: next commit.
+Unverified until the next run: /rest/analysis/{id}/vtis on 2026.4.0 (L12 analysis_vtis_route), the filtered rows vs
+summary_vtis, the real web-archive member names (L13 ignored_shapes / total).
