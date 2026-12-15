@@ -108,7 +108,7 @@ export async function submitFileBytes(ctx: ToolContext, args: FileSubmitArgs, by
         message: state === 'in_progress'
           ? 'VMRay already has this file and is analysing it now: nothing was submitted and no quota was spent. Poll the pending submission.'
           : 'VMRay already has this file: nothing was submitted and no quota was spent. Pass reanalyze: true (spends quota) only if the user wants a fresh analysis.',
-        next: st.pending_submission_id !== null
+        follow_up: st.pending_submission_id !== null
           ? [`get_submission { submission_id: ${st.pending_submission_id} } until finished`, `get_sample { sample_id: ${first.sample_id} }`]
           : [`get_sample { sample_id: ${first.sample_id} }`],
       };

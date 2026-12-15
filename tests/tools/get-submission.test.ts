@@ -11,7 +11,7 @@ describe('get_submission', () => {
     expect(first.json).toMatchObject({ found: true, verdict_final: true, pending: false, source: 'live' });
     expect(first.json.submission).toMatchObject({ submission_id: 5101, state: 'finished', verdict: 'malicious', sample_id: 1101, tags: ['triage'] });
     expect(first.json.submission.web_url).toContain('/user/submission/view?id=5101');
-    expect(first.json.next[0]).toContain('get_sample');
+    expect(first.json.follow_up[0]).toContain('get_sample');
     const second = await k.call('get_submission', { submission_id: 5101 });
     expect(second.json).toMatchObject({ source: 'cache', fetched_at: first.json.fetched_at });
     expect(k.h.fake.count('GET', '/rest/submission/5101')).toBe(1);
@@ -23,7 +23,7 @@ describe('get_submission', () => {
     const r = await k.call('get_submission', { submission_id: 5102 });
     expect(r.json).toMatchObject({ verdict_final: false, pending: true });
     expect(r.json.note).toContain('not final');
-    expect(r.json.next[0]).toContain('get_submission');
+    expect(r.json.follow_up[0]).toContain('get_submission');
     await k.call('get_submission', { submission_id: 5102 });
     expect(k.h.fake.count('GET', '/rest/submission/5102')).toBe(2);
     expect(k.cacheRows()).toBe(0);

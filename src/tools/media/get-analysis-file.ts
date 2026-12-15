@@ -108,7 +108,7 @@ export const getAnalysisFile = defineTool({
       return {
         ...base, total_chars: text.length, offset, returned_chars: part.length, truncated: more, next_offset: more ? end : null,
         text: part, web_url: webUrl, source: 'live', fetched_at: reply.fetchedAt,
-        next: more ? [`get_analysis_file { analysis_id: ${id}, path: "${path}", offset: ${end} }`] : [],
+        next: more ? `get_analysis_file { analysis_id: ${id}, path: "${path}", offset: ${end} }` : null,
       };
     }
 
@@ -132,7 +132,7 @@ export const getAnalysisFile = defineTool({
         ...base, top_level: topLevel, top_level_total: keys.length,
         ...(Array.isArray(data) ? { items: content } : { overview: content }),
         web_url: webUrl, source: 'live', fetched_at: reply.fetchedAt,
-        next: topLevel.filter(t => t.type === 'array' || t.type === 'object').slice(0, 3).map(t => `get_analysis_file { analysis_id: ${id}, path: "${path}", section: "${t.key}" }`),
+        follow_up: topLevel.filter(t => t.type === 'array' || t.type === 'object').slice(0, 3).map(t => `get_analysis_file { analysis_id: ${id}, path: "${path}", section: "${t.key}" }`),
       };
     } else {
       const value = resolveSection(data, args.section);
@@ -145,8 +145,8 @@ export const getAnalysisFile = defineTool({
         ...base, section: args.section, section_type: typeOf(value), content: section ?? null,
         web_url: webUrl, source: 'live', fetched_at: reply.fetchedAt,
         next: isArr && (section as { next_offset: number | null }).next_offset !== null
-          ? [`get_analysis_file { analysis_id: ${id}, path: "${path}", section: "${args.section}", offset: ${(section as { next_offset: number }).next_offset}, limit: ${limit} }`]
-          : [],
+          ? `get_analysis_file { analysis_id: ${id}, path: "${path}", section: "${args.section}", offset: ${(section as { next_offset: number }).next_offset}, limit: ${limit} }`
+          : null,
       };
     }
     return fitBudget(out, ['content', 'items', 'overview', 'top_level'], more, ctx.budgetBytes);

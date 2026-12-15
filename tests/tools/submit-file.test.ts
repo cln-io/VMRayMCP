@@ -32,7 +32,7 @@ describe('submit_file', () => {
     const sha = createHash('sha256').update(NEW_FILE).digest('hex');
     expect(r.json).toMatchObject({ submitted: true, sample_id: 1301, submission_id: 5301, sha256: sha, size_bytes: NEW_FILE.length, lookup: 'not_found', jobs_created: 1, no_jobs_created: false, max_recursive_samples: 1, reanalyze: false, tags: [MARKER_TAG] });
     expect(r.json.jobs[0]).toMatchObject({ job_id: 7001, vm_name: 'win10_64' });
-    expect(r.json.next[0]).toContain('get_submission { submission_id: 5301 }');
+    expect(r.json.follow_up[0]).toContain('get_submission { submission_id: 5301 }');
     expect(h.fake.count('GET', `/rest/sample/sha256/${sha}`)).toBe(1);
     expect(h.fake.count('POST', SUBMIT)).toBe(1);
     const p = post();

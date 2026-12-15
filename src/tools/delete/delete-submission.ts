@@ -125,7 +125,7 @@ export const deleteSubmission = defineTool({
       ...identity,
       former_web_url: submissionWebUrl(ctx.vmray.baseUrl, id),
       caveat: 'VMRay does not document what else is removed with a submission (analyses, reports, possibly the sample); this tool was not verified against a live instance. get_sample / get_submission show what is left.',
-      next: [...(sampleId !== null ? [`get_sample { sample_id: ${sampleId}, fresh: true }`] : []), `get_submission { submission_id: ${id} }`],
+      follow_up: [...(sampleId !== null ? [`get_sample { sample_id: ${sampleId}, fresh: true }`] : []), `get_submission { submission_id: ${id} }`],
     };
   },
 });

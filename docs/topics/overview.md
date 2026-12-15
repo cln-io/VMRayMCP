@@ -23,7 +23,8 @@ its own API key; your sign-in token is never passed on.
    until it says finished, then `get_sample { sample_id, fresh: true }`.
 3. Explain a verdict → the sample's VTIs and its child samples (verdicts often come from a child, e.g. the link
    inside a PDF inside an email).
-4. Every reply carries `next`: the calls that usually come next.
+4. `follow_up` lists the calls that usually come next; `next` (on replies that page) is the literal call for the
+   next page, or null when there is no more.
 
 ## What it cannot do
 - Change VMRay configuration, users or quotas.

@@ -255,7 +255,8 @@ function section4(): string {
 - Times are ISO-8601 UTC.
 - Lists: \`{ total, limit, returned, truncated, next, items }\`. \`next\` is the literal next call (with
   \`after_id\` / \`before_id\` / \`offset\`) or null. \`total_is_lower_bound: true\` = at least that many.
-- \`next: [...]\` on an object reply = the calls that usually follow.
+- \`next\` is ALWAYS the literal call for the next page of the same reply (or null); \`follow_up: [...]\` = other
+  calls that usually come next.
 - A reply too big for the byte budget is cut and carries \`budget: { cutSections, howToGetMore }\`: follow
   \`howToGetMore\` instead of guessing.
 - Errors: \`{ error, message, retryable, retry_after_sec?, detail? }\`. \`message\` names the next step; obey

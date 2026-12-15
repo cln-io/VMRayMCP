@@ -57,7 +57,7 @@ describe('get_sample_tree', () => {
     const shallow = await h.callTool(token, 'get_sample_tree', { sample_id: 1101, depth: 1 });
     expect(ids(shallow)).toEqual([1101, 1302, 1305]);
     expect(shallow.json).toMatchObject({ truncated: true, truncation: { reasons: ['depth'], unvisited_sample_ids: [1401] } });
-    expect(shallow.json.next).toEqual(expect.arrayContaining(['get_sample_tree { sample_id: 1101, depth: 2 }']));
+    expect(shallow.json.follow_up).toEqual(expect.arrayContaining(['get_sample_tree { sample_id: 1101, depth: 2 }']));
 
     h.fake.requests.length = 0;
     const few = await h.callTool(token, 'get_sample_tree', { sample_id: 1101, max_nodes: 2, fresh: true });

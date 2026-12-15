@@ -65,7 +65,7 @@ export const submitUrl = defineTool({
             existing_sample_id: first.sample_id,
             sample: first,
             message: 'VMRay already knows this URL: nothing was submitted and no quota was spent. Pass reanalyze: true to analyse it again.',
-            next: [`get_sample { sample_id: ${first.sample_id} }`],
+            follow_up: [`get_sample { sample_id: ${first.sample_id} }`],
           };
         }
         lookup = 'not_found';

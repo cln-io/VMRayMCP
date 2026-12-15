@@ -11,7 +11,7 @@ describe('get_jobs', () => {
     expect(r.json).toMatchObject({ found: true, running: true, source: 'live' });
     expect(r.json.job).toMatchObject({ job_id: 7001, status: 'inwork', finished: false, submission_id: 5102, sample_id: 1102 });
     expect(JSON.stringify(r.json)).not.toContain('person@example.test');
-    expect(r.json.next[0]).toContain('get_submission { submission_id: 5102 }');
+    expect(r.json.follow_up[0]).toContain('get_submission { submission_id: 5102 }');
   });
 
   it('"No such element" is not an error: finished or unknown', async () => {

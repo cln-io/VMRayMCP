@@ -38,7 +38,7 @@ export const getSkills = defineTool({
       truncated: end < text.length, generated_at: doc.generatedAt, tools_listed: doc.tools.length,
       reference_available: doc.referenceAvailable,
       markdown: slice,
-      next: end < text.length ? [`get_skills { part: "${part}", offset: ${end} }`] : [],
+      next: end < text.length ? `get_skills { part: "${part}", offset: ${end} }` : null,
     };
   },
 });

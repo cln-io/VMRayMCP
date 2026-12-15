@@ -121,7 +121,13 @@ groups marked audited write one audit-table row per call (outcome ok / error / r
   continuations followed only within a ceiling).
 - Every reply that can come from the cache carries `source: 'cache' | 'live'` and `fetched_at` (when VMRay
   answered, not when the cache did).
-- `next: string[]`: the calls that usually follow.
+- `next` and `follow_up`, the same in every reply (a test scans the tools for it):
+  - `next`: `string | null`, the literal call that returns the NEXT PAGE of this same reply (next `after_id` /
+    `before_id` / `offset`, the remaining images, the next slice of a file), or `null` when there is no more. Only
+    replies that page carry it; a list always does. When several paged sections are cut, `next` continues the first
+    and `more_pages: string[]` lists the others.
+  - `follow_up`: `string[]`, suggested OTHER calls that usually come next (the verdict, the behaviour, polling).
+    Never the next page; may be empty.
 - Budget: the reply must fit `MCP_REPLY_BUDGET_BYTES` (default 25 000). Bound it yourself (limits, `compact`);
   the registry's `fitBudget` is a last resort that cuts the largest sections and adds
   `budget: { limitBytes, bytes, reduced, cutSections, howToGetMore }`.

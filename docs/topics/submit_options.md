@@ -36,5 +36,5 @@ Never offered: webhooks, sharing hashes with third parties (`shareable`), triage
 ## The reply
 `sample_id`, `submission_id` (all ids also in `sample_ids` / `submission_ids`), `jobs_created` and `jobs` (null =
 VMRay did not say), `no_jobs_created: true` when VMRay's cache answered (nothing new runs: read the existing results),
-`cost_estimate`, `quota.hold` (the server's local submission hold) and `next`: poll
+`cost_estimate`, `quota.hold` (the server's local submission hold) and `follow_up`: poll
 `get_submission { submission_id }` until finished, then `get_sample { sample_id }`.

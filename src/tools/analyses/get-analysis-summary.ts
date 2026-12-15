@@ -118,8 +118,12 @@ export const getAnalysisSummary = defineTool({
     if (capped.length) out.capped_sections = capped.map(s => `${s}: only the first ${digest[s].items.length} of ${digest[s].total} are available here (strongest / malicious first)`);
     out.source = source;
     out.fetched_at = fetchedAt;
-    out.next = [
-      `get_analysis_summary { analysis_id: ${id}, sections: ["<one section>"], offset: <next_offset> } for more of one section`,
+    // `next` = the literal call for the next page of the first cut section; the other cut sections in more_pages
+    const pages = lists.filter(s => (out[s] as { next_offset: number | null }).next_offset !== null)
+      .map(s => `get_analysis_summary { analysis_id: ${id}, sections: ["${s}"], limit: ${limit}, offset: ${(out[s] as { next_offset: number }).next_offset} }`);
+    out.next = pages[0] ?? null;
+    if (pages.length > 1) out.more_pages = pages.slice(1);
+    out.follow_up = [
       `get_sample_vtis { analysis_id: ${id} }`,
       ...(a.analysis.sample_id !== null ? [`get_sample { sample_id: ${a.analysis.sample_id} }`] : []),
     ];

@@ -85,7 +85,7 @@ export const getSampleByUrl = defineTool({
       ...(s.partial.length ? { partial: s.partial } : {}),
       source,
       fetched_at: s.fetched_at,
-      next: pending && s.pending_submission_id !== null
+      follow_up: pending && s.pending_submission_id !== null
         ? [`get_submission { submission_id: ${s.pending_submission_id} } until finished, then get_sample { sample_id: ${id}, fresh: true }`]
         : [
           `get_sample_vtis { sample_id: ${id} }`,

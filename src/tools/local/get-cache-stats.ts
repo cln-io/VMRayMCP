@@ -27,7 +27,8 @@ export const getCacheStats = defineTool({
       audit: local.audit,
       retention_days: ctx.config.cache.retentionDays,
       db_bytes: local.db_bytes,
-      next: ['search_local_history { } for the recent calls through this server', 'Any read tool with fresh: true bypasses the cache'],
+      note: 'any read tool with fresh: true bypasses the cache',
+      follow_up: ['search_local_history { } for the recent calls through this server'],
     };
   },
 });

@@ -36,7 +36,8 @@ describe('list_analysis_screenshots', () => {
     expect(r.json.frames.items[2].taken_at).toBe('2026-01-01T10:00:03.000Z');
     expect(r.json.frames.items[3].taken_at).toBeNull();
     expect(r.json.web_url).toContain(`/user/analysis/view?id=${A}`);
-    expect(r.json.next.join(' ')).toContain('indexes: [0, 2, 3]');
+    expect(r.json.next).toBeNull();
+    expect(r.json.follow_up.join(' ')).toContain('indexes: [0, 2, 3]');
     expect(JSON.stringify(r.json)).not.toContain('dropped');
     const q = h.fake.requests.find(x => x.path === ARCHIVE)!;
     expect(q.query.get('filenames')).toBe('screenshots/*');
@@ -46,7 +47,7 @@ describe('list_analysis_screenshots', () => {
   it('pages the frame list', async () => {
     const r = await h.callTool(token, 'list_analysis_screenshots', { analysis_id: A, offset: 1, limit: 2 });
     expect(r.json.frames).toMatchObject({ offset: 1, returned: 2, total: 4, truncated: true, next_offset: 3 });
-    expect(r.json.next[0]).toContain('offset: 3');
+    expect(r.json.next).toBe(`list_analysis_screenshots { analysis_id: ${A}, offset: 3, limit: 2 }`);
   });
 
   it('answers available: false when VMRay has no screenshots (404 envelope)', async () => {
@@ -122,7 +123,7 @@ describe('get_analysis_screenshots', () => {
   it('truncates at limit and names the next call', async () => {
     const r = await h.callTool(token, 'get_analysis_screenshots', { analysis_id: A, limit: 1 });
     expect(r.json).toMatchObject({ returned: 1, truncated: true, next_offset: 1 });
-    expect(r.json.next[0]).toBe(`get_analysis_screenshots { analysis_id: ${A}, offset: 1, limit: 1 }`);
+    expect(r.json.next).toBe(`get_analysis_screenshots { analysis_id: ${A}, offset: 1, limit: 1 }`);
     const second = await h.callTool(token, 'get_analysis_screenshots', { analysis_id: A, offset: 1, limit: 1 });
     expect(second.json.images[0].index).toBe(2); // frame 1 repeats frame 0
   });
@@ -172,7 +173,7 @@ describe('get_analysis_screenshots', () => {
       const byIndex = await b.callTool(t, 'get_analysis_screenshots', { analysis_id: A, indexes: [0, 1, 2] });
       expect(byIndex.json.images.map((i: { index: number }) => i.index)).toEqual([0, 2]);
       expect(byIndex.json.not_returned).toEqual([1]);
-      expect(byIndex.json.next[0]).toContain('indexes: [1]');
+      expect(byIndex.json.next).toBe(`get_analysis_screenshots { analysis_id: ${A}, indexes: [1] }`);
       // The JSON part stays inside the reply budget
       expect(Buffer.byteLength(JSON.stringify(r.json))).toBeLessThan(b.config.mcp.replyBudgetBytes);
     } finally { await b.close(); }

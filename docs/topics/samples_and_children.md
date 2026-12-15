@@ -13,7 +13,7 @@
 - **Threat names and classifications**: `get_sample_threat_names` separates the sample's own from its children's.
   Empty lists mean VMRay named nothing; that is not a clean verdict.
 - **Lists are bounded and oldest first**: `list_samples` returns at most 100 samples by ascending `sample_id`.
-  `next` is the exact follow-up call (`after_id` = the last id shown); `null` means VMRay has no more. The total is
+  `next` is the exact next-page call (`after_id` = the last id shown); `null` means VMRay has no more. The total is
   never counted (`total_is_lower_bound`). A page cut to fit the reply size keeps a prefix, so `next` skips nothing.
 - **Pending**: a node or sample with `pending: true` is still being analysed; its verdict can still change.
 - **Not available**: listing by creation date range (unverified on VMRay; not built).

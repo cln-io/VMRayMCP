@@ -35,7 +35,7 @@ export const listAnalysisScreenshots = defineTool({
       return {
         analysis_id: id, available: false, total: 0,
         note: 'VMRay has no screenshots for this analysis (normal for static or reputation-only runs; an unknown analysis id answers the same: check get_analysis)',
-        web_url: webUrl, source: 'live', fetched_at: new Date().toISOString(), next: [`get_analysis { analysis_id: ${id} }`],
+        web_url: webUrl, source: 'live', fetched_at: new Date().toISOString(), follow_up: [`get_analysis { analysis_id: ${id} }`],
       };
     }
     const frames = archive.frames;
@@ -56,10 +56,8 @@ export const listAnalysisScreenshots = defineTool({
       web_url: webUrl,
       source: 'live',
       fetched_at: archive.fetchedAt,
-      next: [
-        ...(page.next_offset !== null ? [`list_analysis_screenshots { analysis_id: ${id}, offset: ${page.next_offset}, limit: ${limit} }`] : []),
-        ...(firstDistinct.length ? [`get_analysis_screenshots { analysis_id: ${id}, indexes: [${firstDistinct.join(', ')}] }`] : []),
-      ],
+      next: page.next_offset !== null ? `list_analysis_screenshots { analysis_id: ${id}, offset: ${page.next_offset}, limit: ${limit} }` : null,
+      follow_up: firstDistinct.length ? [`get_analysis_screenshots { analysis_id: ${id}, indexes: [${firstDistinct.join(', ')}] }`] : [],
     };
   },
 });

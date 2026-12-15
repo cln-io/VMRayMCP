@@ -37,7 +37,7 @@ export const getSampleReport = defineTool({
         return {
           sample_id: id, available: false,
           note: 'VMRay has no PDF report for this sample (still being analysed, a static-only run, or an unknown sample id: check get_sample)',
-          web_url: webUrl, source: 'live', fetched_at: new Date().toISOString(), next: [`get_sample { sample_id: ${id} }`],
+          web_url: webUrl, source: 'live', fetched_at: new Date().toISOString(), follow_up: [`get_sample { sample_id: ${id} }`],
         };
       }
       if (isVmrayError(e) && e.kind === 'too_large') {
@@ -64,7 +64,7 @@ export const getSampleReport = defineTool({
       web_url: webUrl,
       source: 'live',
       fetched_at: reply.fetchedAt,
-      next: [`get_analysis_summary { analysis_id: <from list_analyses { sample_id: ${id} }> } for the report content`],
+      follow_up: [`list_analyses { sample_id: ${id} }`, `get_analysis_summary { analysis_id: <from list_analyses { sample_id: ${id} }> } for the report content`],
     };
   },
 });

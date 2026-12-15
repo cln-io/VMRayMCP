@@ -49,7 +49,7 @@ export const getSubmission = defineTool({
         ? 'VMRay reports errors while other analyses of this submission still run: not a failure yet, not final; poll again'
         : 'VMRay is still analysing this submission; the verdict and score are not final (not cached)')
       : (s.has_errors ? 'finished with errors: some analyses failed; the verdict covers only the ones that ran' : verdictNote(s.verdict, true));
-    const next: string[] = s.finished
+    const followUp: string[] = s.finished
       ? [
         ...(s.sample_id !== null ? [`get_sample { sample_id: ${s.sample_id}, fresh: true }`] : []),
         `list_analyses { submission_id: ${id} }`,
@@ -63,7 +63,7 @@ export const getSubmission = defineTool({
       ...(note ? { note } : {}),
       source: r.source,
       fetched_at: r.fetched_at,
-      next,
+      follow_up: followUp,
     };
   },
 });

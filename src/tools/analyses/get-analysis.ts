@@ -33,7 +33,7 @@ export const getAnalysis = defineTool({
       ...(vnote ? { note: vnote } : {}),
       source: a.source,
       fetched_at: a.fetched_at,
-      next: [
+      follow_up: [
         `get_sample_vtis { analysis_id: ${id} } for the behaviour this run saw`,
         `get_analysis_summary { analysis_id: ${id} } for processes, network, files and MITRE of this run`,
         ...(a.analysis.sample_id !== null ? [`get_sample { sample_id: ${a.analysis.sample_id} }`] : []),

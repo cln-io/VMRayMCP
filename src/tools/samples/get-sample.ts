@@ -33,7 +33,7 @@ export const getSample = defineTool({
       sha256: s.sample.sha256, url: s.sample.url, verdict: s.sample.verdict, source,
       summary: { pending, score: s.sample.score, vti_score: s.sample.vti_score, type: s.sample.type },
     });
-    const next: string[] = pending && s.pending_submission_id !== null
+    const followUp: string[] = pending && s.pending_submission_id !== null
       ? [`get_submission { submission_id: ${s.pending_submission_id} } until finished, then get_sample { sample_id: ${s.sample.sample_id}, fresh: true }`]
       : [
         `get_sample_vtis { sample_id: ${s.sample.sample_id} } for the behaviour behind the verdict`,
@@ -53,7 +53,7 @@ export const getSample = defineTool({
       ...(s.partial.length ? { partial: s.partial } : {}),
       source,
       fetched_at: s.fetched_at,
-      next,
+      follow_up: followUp,
     };
   },
 });

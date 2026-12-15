@@ -85,6 +85,6 @@ export async function changeTag(ctx: ToolContext, args: TagArgs, op: 'add' | 're
     changed: true,
     previously_present: present,
     web_url: web,
-    next: [target === 'submission' ? `get_submission { submission_id: ${id} }` : `get_analysis { analysis_id: ${id} }`],
+    follow_up: [target === 'submission' ? `get_submission { submission_id: ${id} }` : `get_analysis { analysis_id: ${id} }`],
   };
 }

@@ -41,9 +41,9 @@ export const getJobs = defineTool({
         const r = await getJob(ctx.vmray, args.job_id);
         const job = normalizeJob(r.data);
         if (!job) throw new ToolError('upstream_unavailable', 'VMRay answered with something that is not a job record', true, { job_id: args.job_id });
-        return { found: true, running: job.finished !== true, job, source: 'live', fetched_at: r.fetchedAt, next: job.submission_id !== null ? [`get_submission { submission_id: ${job.submission_id} }`] : [] };
+        return { found: true, running: job.finished !== true, job, source: 'live', fetched_at: r.fetchedAt, follow_up: job.submission_id !== null ? [`get_submission { submission_id: ${job.submission_id} }`] : [] };
       } catch (e) {
-        if (e instanceof VmrayError && e.kind === 'not_found') return { found: false, running: false, job_id: args.job_id, note: NONE, source: 'live', fetched_at: new Date().toISOString(), next: [] };
+        if (e instanceof VmrayError && e.kind === 'not_found') return { found: false, running: false, job_id: args.job_id, note: NONE, source: 'live', fetched_at: new Date().toISOString(), follow_up: [] };
         if (e instanceof VmrayError) throw fromVmrayError(e, `job ${args.job_id}`);
         throw e;
       }

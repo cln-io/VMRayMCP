@@ -74,7 +74,7 @@ export const getSampleThreatNames = defineTool({
       web_url: sampleWebUrl(ctx.vmray.baseUrl, id),
       source: 'live',
       fetched_at: fetchedAt,
-      next: [`get_sample { sample_id: ${id} } for the verdict`, `get_sample_tree { sample_id: ${id} } to see which child carries a name`],
+      follow_up: [`get_sample { sample_id: ${id} } for the verdict`, `get_sample_tree { sample_id: ${id} } to see which child carries a name`],
     };
   },
 });

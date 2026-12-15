@@ -60,4 +60,14 @@ describe('tools', () => {
       expect(plan).toContain(`## ${g} (`);
     }
   });
+  it('`next` is never a list of suggestions (CONTRACT §5.1: next = the next-page call or null, follow_up = other calls)', () => {
+    const files: string[] = [];
+    const walk = (d: string): void => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (p.endsWith('.ts')) files.push(p); } };
+    walk(path.join(root, 'src/tools'));
+    const bad = /\bnext:\s*\[|\bnext\.push\(|\bnext:\s*string\[\]|\.next\s*=\s*\[|\bnext\s*:\s*(?:followUp|suggest)/;
+    for (const f of files) {
+      const hit = fs.readFileSync(f, 'utf8').split('\n').findIndex(l => bad.test(l));
+      expect(hit === -1 ? path.relative(root, f) : `${path.relative(root, f)}:${hit + 1}`).toBe(path.relative(root, f));
+    }
+  });
 });

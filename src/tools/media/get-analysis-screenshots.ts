@@ -65,7 +65,7 @@ export const getAnalysisScreenshots = defineTool({
       return {
         analysis_id: id, available: false, returned: 0, images: [],
         note: 'VMRay has no screenshots for this analysis (normal for static or reputation-only runs; an unknown analysis id answers the same: check get_analysis)',
-        web_url: webUrl, source: 'live', fetched_at: new Date().toISOString(), next: [`get_analysis { analysis_id: ${id} }`],
+        web_url: webUrl, source: 'live', fetched_at: new Date().toISOString(), follow_up: [`get_analysis { analysis_id: ${id} }`],
       };
     }
 
@@ -75,10 +75,11 @@ export const getAnalysisScreenshots = defineTool({
     const images: Returned[] = out.images.map(({ data: _data, ...rest }) => rest);
     ctx.history.record({ action: 'fetch', objectType: 'analysis', objectId: id, source: 'live', summary: { images: images.length, frames: archive.frames.length } });
 
-    const next: string[] = [];
-    if (out.nextOffset !== null) next.push(`get_analysis_screenshots { analysis_id: ${id}, offset: ${out.nextOffset}, limit: ${limit}${distinct ? '' : ', distinct: false'} }`);
-    if (out.notReturned.length) next.push(`get_analysis_screenshots { analysis_id: ${id}, indexes: [${out.notReturned.join(', ')}] }`);
-    if (!next.length && archive.frames.length > 0) next.push(`list_analysis_screenshots { analysis_id: ${id} } (all ${archive.frames.length} frames)`);
+    // `next` = the literal call that continues this reply (the walk's next offset, or the picked frames not returned)
+    const next = out.nextOffset !== null
+      ? `get_analysis_screenshots { analysis_id: ${id}, offset: ${out.nextOffset}, limit: ${limit}${distinct ? '' : ', distinct: false'} }`
+      : out.notReturned.length ? `get_analysis_screenshots { analysis_id: ${id}, indexes: [${out.notReturned.join(', ')}] }` : null;
+    const followUp = archive.frames.length > 0 ? [`list_analysis_screenshots { analysis_id: ${id} } (all ${archive.frames.length} frames)`] : [];
     return withContent({
       analysis_id: id,
       available: true,
@@ -94,6 +95,7 @@ export const getAnalysisScreenshots = defineTool({
       source: 'live',
       fetched_at: archive.fetchedAt,
       next,
+      follow_up: followUp,
     }, blocks);
   },
 });

@@ -59,7 +59,7 @@ describe('get_sample', () => {
   it('marks a sample whose submissions are all unfinished as pending and never caches it', async () => {
     const r = await h.callTool(token, 'get_sample', { hash: PENDING_SHA256 });
     expect(r.json).toMatchObject({ pending: true, verdict_final: false, pending_submission_id: 5102 });
-    expect(r.json.next[0]).toContain('get_submission');
+    expect(r.json.follow_up[0]).toContain('get_submission');
     await h.callTool(token, 'get_sample', { sample_id: 1102 });
     expect(h.fake.count('GET', '/rest/sample/1102')).toBe(2);
   });

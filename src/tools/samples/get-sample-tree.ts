@@ -115,7 +115,7 @@ export const getSampleTree = defineTool({
       if (!queue.length) break;
       if (d > depth) { reasons.add('depth'); unvisited.push(...queue.map(q => q.id)); break; }
 
-      const next: number[] = [];
+      const visited: number[] = [];
       let i = 0;
       let inFlight = 0;
       const worker = async (): Promise<void> => {
@@ -129,12 +129,12 @@ export const getSampleTree = defineTool({
           try { r = await loadNode(ctx, q.id, fresh); } finally { inFlight--; }
           if (!r.ok) { failed.push({ sample_id: q.id, parent_sample_id: q.parent, relation_type: q.relation, error: r.code }); continue; }
           addNode(r.s, q.depth, q.parent, q.relation);
-          next.push(q.id);
+          visited.push(q.id);
         }
       };
       await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
       // Keep the breadth-first order stable whatever order the parallel reads finished in
-      level = queue.map(q => q.id).filter(id => next.includes(id));
+      level = queue.map(q => q.id).filter(id => visited.includes(id));
     }
 
     const ordered = [...nodes.values()].sort((a, b) => a.depth - b.depth || a.sample_id - b.sample_id);
@@ -167,7 +167,7 @@ export const getSampleTree = defineTool({
       live_reads: liveReads,
       web_url: root.sample.web_url,
       nodes: ordered,
-      next: [
+      follow_up: [
         ...(truncated && unvisited.length ? [`get_sample_tree { sample_id: ${unvisited[0]} } for an unvisited branch`] : []),
         ...(reasons.has('depth') && depth < TREE_MAX_DEPTH ? [`get_sample_tree { sample_id: ${rootId}, depth: ${depth + 1} }`] : []),
         ...descendants.filter(n => n.verdict === 'malicious').slice(0, 2).map(n => `get_sample_vtis { sample_id: ${n.sample_id} } (why this child is malicious)`),

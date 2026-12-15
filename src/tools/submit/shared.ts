@@ -169,7 +169,7 @@ export async function runSubmission(ctx: ToolContext, target: SubmitTarget, o: R
       quota: { hold: ctx.submitHold.state(), note: 'get_quota reads the VMRay pools (free)' },
       web_url: submissionWebUrl(ctx.vmray.baseUrl, submission.submission_id),
       fetched_at: result.fetchedAt,
-      next: [
+      follow_up: [
         `get_submission { submission_id: ${submission.submission_id} } until finished (usually minutes, up to an hour)`,
         `get_sample { sample_id: ${sample.sample_id} } for the verdict`,
       ],

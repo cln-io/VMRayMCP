@@ -112,9 +112,8 @@ export const getQuota = defineTool({
       server,
       source: 'live',
       fetched_at: fetched[fetched.length - 1] ?? new Date().toISOString(),
-      next: estimate === 'blocked'
-        ? ['wait for the reset (license.next_reset or local_hold.until); lookups and other reads stay free meanwhile']
-        : ['get_documentation { topic: "quota_and_cost" } for what costs quota'],
+      ...(estimate === 'blocked' ? { blocked_note: 'wait for the reset (license.next_reset or local_hold.until); lookups and other reads stay free meanwhile' } : {}),
+      follow_up: ['get_documentation { topic: "quota_and_cost" } for what costs quota'],
     };
   },
 });
