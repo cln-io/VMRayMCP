@@ -9,6 +9,7 @@ MCP server for a VMRay sandbox. TypeScript ESM, Node ≥ 24, Express 5, MCP SDK 
   generated from both: `npm run gen:groups`.
 - `src/vmray/client.ts` is the only door to VMRay; endpoint functions in `src/vmray/api/*.ts`.
 - `src/mcp/registry.ts` wraps every tool (gates, confirm, validation, timeout, error mapping, budget, audit).
+- `src/diagnose/` troubleshooting core (findings per area, log ring + `diag_events`, /diagnose page + API); `src/cli/` its CLI; docs/DIAGNOSE.md.
 - `src/cache/` SQLite: cache (finished objects only), history, audit. Schema = numbered migrations in `db.ts`;
   after the first release never edit a migration body, add a new one.
 

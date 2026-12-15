@@ -68,7 +68,7 @@ export function checkStore(deps: StoreCheckDeps): Finding[] {
     const s = localDbStats(db, config.cache.ttlSec, now);
     const cacheRows = Number((db.prepare('SELECT COUNT(*) AS n FROM cache_objects').get() as { n: number }).n);
     out.push(finding('store.tables', 'info', 'Rows per table',
-      `cache ${cacheRows} (${s.cache.expired_entries} past TTL) · history ${s.history.rows} · audit ${s.audit.rows} · events ${deps.events.stats().rows}; audit ${s.audit.oldest ?? '—'} … ${s.audit.newest ?? '—'}.`,
+      `cache ${cacheRows} (${s.cache.expired_entries} past TTL) · history ${s.history.rows} · audit ${s.audit.rows} · events ${deps.events.stats().rows}${s.audit.oldest ? `; audit rows from ${s.audit.oldest} to ${s.audit.newest ?? '?'}` : ''}.`,
       '', { cache_rows: cacheRows, ...s, events: deps.events.stats() }));
     const attempts = s.audit.by_outcome.attempt ?? 0;
     if (attempts > 0) out.push(finding('store.audit_attempts', 'warn', `${attempts} audit row(s) stuck at "attempt"`, 'The process died during the call, or the outcome row could not be written: VMRay may or may not have acted.', 'Check those calls in VMRay (list_audit_log shows the ids); look for "AUDIT OUTCOME NOT RECORDED" log lines.', { attempts }));

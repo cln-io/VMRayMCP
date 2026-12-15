@@ -161,6 +161,23 @@ reachability and both quota pools. It never submits anything.
 First run against a real VMRay: docs/LIVE-CHECKS.md. `npm run live-check` (read-only, spends no quota) checks the
 API assumptions the tests cannot; the rest of the list is manual.
 
+## Troubleshooting
+
+Two views of one diagnosis core, every finding with a fix (docs/DIAGNOSE.md, symptom → look → fix):
+
+- **`/diagnose`** (off unless `VMRAY_MCP_DIAGNOSE_ENABLED=true`): status, per-area findings (configuration, VMRay
+  reachability and quota, OAuth and JWKS, local store, recent activity), a live log view with filters and
+  per-request correlation (`X-Request-Id`), tool-call / VMRay-call / refusal tables, a token explainer and a
+  paste-safe report. Access: `VMRAY_MCP_DIAGNOSE_TOKEN` (Bearer, or the sign-in form → session cookie) or an MCP
+  token of a member of `VMRAY_MCP_DIAGNOSE_USER_GROUP`. Enabled without either is a configuration error.
+- **CLI**: `npm run diagnose -- doctor` (or `node dist/cli/index.js doctor` in the container; `--json` on every
+  command). Commands: `doctor [--quick]` (exit 1 on an error), `config`, `vmray ping|quota`, `token explain -`,
+  `logs [--follow]`, `calls`, `audit`, `report`, `mcp list|call`. `--url <server>` reads a running server's
+  `/diagnose` API instead of the local DB.
+
+No value of a secret, no token, no tool argument, sample URL or filename, and no configured host name appears in
+either (URLs show a host class and a fingerprint).
+
 ## Safety model
 
 - **Off by default**: every group that changes VMRay state, spends quota or hands out sample bytes (`submit`,

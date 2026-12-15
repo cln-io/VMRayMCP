@@ -22,5 +22,10 @@ feature/diagnose (from main e52b97b). Rebase onto origin/main once the tools/* i
   login-page, public/*), CLI (src/cli/index, commands, output), hooks in app/log/config/secrets/env-vars/cache-db/
   client/selftest, package.json build copy + diagnose script + bin. typecheck + lint + existing tests green.
 
+- tests/diagnose/{web,core,cli-redaction}.test.ts; docs/DIAGNOSE.md, README Troubleshooting, CLAUDE.md layout line.
+- Rebased onto origin/main (31c02f5) after the tools/* merges + docs/LIVE-CHECKS.md landed; one conflict in
+  package.json scripts (kept live-check + smoke + diagnose). After rebase: typecheck, lint, 518 tests, build green;
+  built server served /diagnose with a fake env; built CLI ran doctor --quick / logs --url / vmray ping.
+
 ## Next
-- tests (tests/diagnose/*), docs/DIAGNOSE.md + README section, build + serve check, rebase, push.
+- Pushed as feature/diagnose; not merged (owner/integrator decides).
