@@ -2,7 +2,8 @@
  * Resources and prompts of the server (the `briefing` group owns this file); all follow the `briefing` group's gate.
  *
  * Resources: vmray://docs/<topic> (same text as get_documentation), vmray://briefing/skills.md (the SKILLS.md
- * briefing generated for this caller, skills-doc.ts).
+ * briefing generated for this caller, skills-doc.ts), and the same briefing as an Agent Skill under
+ * skill://vmray-mcp/ through the MCP Skills extension (skills-mcp.ts: capability, skills/list, skills/get).
  * Prompts: triage_hash, explain_verdict, hunt_iocs, and submit_and_follow (only when the caller may submit). Each
  * prompt's text names only the tools this caller has, so it never sends the model to a missing tool.
  */
@@ -14,6 +15,7 @@ import { DOC_TOPICS, topicSummary, topicText, topicTitle } from '../../topics.js
 import { ALL_TOOLS } from '../index.js';
 import { buildSkillsDoc } from './skills-doc.js';
 import { PROMPT_GUIDE } from './skills-guide.js';
+import { attachSkills } from './skills-mcp.js';
 
 export interface BriefingContext {
   caller: Caller;
@@ -87,6 +89,7 @@ export function registerBriefing(server: McpServer, ctx: BriefingContext): void 
     const doc = await buildSkillsDoc(ctx.caller, ctx.deps, { mcpUrl: ctx.deps.config.mcp.resourceUrl });
     return { contents: [{ uri: uri.href, mimeType: 'text/markdown', text: doc.markdown }] };
   });
+  attachSkills(server, ctx.caller, ctx.deps);
 
   const names = new Set(toolsFor(ctx.caller, ALL_TOOLS, ctx.deps).map(t => t.name));
   const has: Has = n => names.has(n);

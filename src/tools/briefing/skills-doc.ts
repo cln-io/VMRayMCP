@@ -23,6 +23,7 @@ import { ERROR_CODES } from '../../mcp/errors.js';
 import { toolsFor, type AnyTool, type ServerDeps } from '../../mcp/registry.js';
 import { log } from '../../log.js';
 import { DOC_TOPICS } from '../../topics.js';
+import { SKILL_MCP_REFERENCE_URI, SKILL_MCP_URI } from './skill-uris.js';
 import { PROMPT_GUIDE, TASK_ORDER, TASK_TITLES, TOOL_GUIDE } from './skills-guide.js';
 
 // ---------------------------------------------------------------------------- reference model
@@ -140,6 +141,12 @@ export interface SkillsOptions {
   generatedAt?: Date;
   /** 'caller' = the signed-in user's view; 'deployment' = every enabled group (self-test token). */
   audience?: 'caller' | 'deployment';
+  /**
+   * 'download' (default): stamped with the generation time. 'mcp': the skill served over the MCP Skills extension
+   * (skills-mcp.ts): NO time stamp, so the same caller gets the same bytes on every request (the published digests
+   * hold across stateless requests and a client's approval stays valid until the content really changes).
+   */
+  delivery?: 'download' | 'mcp';
   /** Tool set override (tests). */
   tools?: readonly AnyTool[];
 }
@@ -154,6 +161,7 @@ export interface SkillsDoc {
   mcpUrl: string;
   generatedAt: string;
   audience: 'caller' | 'deployment';
+  delivery: 'download' | 'mcp';
   referenceAvailable: boolean;
   /** Tools the caller has that the narrative does not cover (should be empty; the test fails otherwise). */
   missingGuidance: string[];
@@ -177,6 +185,7 @@ interface View {
   mcpUrl: string;
   generatedAt: string;
   audience: 'caller' | 'deployment';
+  delivery: 'download' | 'mcp';
 }
 
 /** Joins the names of the tools the caller has, `a`, `b` or `c`; '' when none. */
@@ -188,10 +197,14 @@ function anyOf(v: View, names: string[], joiner = ' or '): string {
 
 function section0(v: View): string {
   const who = v.audience === 'caller' ? 'the signed-in user who downloaded it' : 'this deployment (every enabled group; a user may see fewer tools)';
+  const head = v.delivery === 'mcp'
+    ? `> Served over MCP for the signed-in user. MCP endpoint: ${code(v.mcpUrl)}.
+> It lists ONLY the tools available to that user (${v.tools.length} tools); it changes when the server is upgraded or the user's permissions change.`
+    : `> Generated ${v.generatedAt} for ${who}. MCP endpoint: ${code(v.mcpUrl)}.
+> It lists ONLY the tools available to that audience (${v.tools.length} tools); download it again after an upgrade or a permission change.`;
   return `${TITLE}
 
-> Generated ${v.generatedAt} for ${who}. MCP endpoint: ${code(v.mcpUrl)}.
-> It lists ONLY the tools available to that audience (${v.tools.length} tools); download it again after an upgrade or a permission change.
+${head}
 
 VMRay is a malware-analysis sandbox: it runs files and URLs in instrumented virtual machines and browsers and
 reports a verdict, scores, behaviour findings (VTIs), indicators (IOCs), MITRE ATT&CK techniques, screenshots and
@@ -411,7 +424,8 @@ function section12(v: View, ref: Reference | null): string {
   const prompts = v.prompts.map(p => `- Prompt ${code(p)}: ${PROMPT_GUIDE[p] ?? (ref?.prompts.find(x => x.name === p)?.description ?? '')}`);
   const res = v.groupOn('briefing')
     ? [`- Resources ${code('vmray://docs/<topic>')}: the documentation topics (${DOC_TOPICS.map(code).join(', ')}); the same text as ${code('get_documentation')}.`,
-      `- Resource ${code('vmray://briefing/skills.md')}: this briefing.`]
+      `- Resource ${code('vmray://briefing/skills.md')}: this briefing.`,
+      `- Skill ${code(SKILL_MCP_URI)} (with ${code(SKILL_MCP_REFERENCE_URI)}): this briefing as an Agent Skill, served through the MCP Skills extension (${code('skills/list')}, ${code('skills/get')}, ${code('resources/read')}).`]
     : [];
   const lines = [...prompts, ...res];
   return `## 12. Prompts and resources\n\n${lines.join('\n') || 'None are available to you.'}\n`;
@@ -479,7 +493,7 @@ export async function buildSkillsDoc(caller: Caller, deps: ServerDeps, opts: Ski
   const avail = groupAvailability(caller, deps);
   const view: View = {
     has: n => set.has(n), tools: names, prompts, groupOn: g => avail.on.includes(g), unavailable: avail.off, deps,
-    mcpUrl: opts.mcpUrl, generatedAt, audience: opts.audience ?? 'caller',
+    mcpUrl: opts.mcpUrl, generatedAt, audience: opts.audience ?? 'caller', delivery: opts.delivery ?? 'download',
   };
   const markdown = [
     section0(view), section1(), section2(), section3(), section4(), section5(view), section6(view), section7(view),
@@ -495,6 +509,7 @@ export async function buildSkillsDoc(caller: Caller, deps: ServerDeps, opts: Ski
     mcpUrl: opts.mcpUrl,
     generatedAt,
     audience: view.audience,
+    delivery: view.delivery,
     referenceAvailable: ref !== null,
     missingGuidance: names.filter(n => !TOOL_GUIDE[n]),
     groupsAvailable: avail.on,
