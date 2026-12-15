@@ -327,7 +327,7 @@ function section7(v: View): string {
   }
   if (v.has('submit_url') || v.has('submit_file') || v.has('submit_email')) {
     wf.push(`### Submit and poll
-1. Look up first (free): ${anyOf(v, ['get_sample', 'get_sample_by_url'])}. The submit tools also look up and return the existing sample unless \`force: true\`.
+1. Look up first (free): ${anyOf(v, ['get_sample', 'get_sample_by_url'])}. The submit tools also look up and return the existing sample unless \`reanalyze: true\` (\`submit_url\` also takes \`force: true\`).
 2. Tell the user what will be sent and the cost (section 8); wait for a yes.
 3. ${anyOf(v, ['submit_url', 'submit_file', 'submit_email'])} with \`confirm: true\`. Keep the returned \`submission_id\`.
 4. ${v.has('get_submission') ? `Poll ${code('get_submission')} { submission_id }` : `Call ${code('get_sample')} { sample_id, fresh: true } now and then`} until finished, then read the result as in "What did it do?".

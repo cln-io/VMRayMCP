@@ -65,7 +65,7 @@ export const TOOL_GUIDE: Readonly<Record<string, ToolGuide>> = {
   get_cache_stats: { group: 'local', task: 'local', text: 'The local cache and history: entries, TTL, age span. Explains `source: "cache"` answers.' },
   list_audit_log: { group: 'local', task: 'local', text: 'The audit trail of submissions, tag changes and deletions: your own rows (an audit admin sees all; `scope` says which).' },
   // briefing
-  get_documentation: { group: 'briefing', task: 'briefing', text: 'Short topics: verdicts and scores, identifiers, errors, quota and cost, submitting, cache and history.' },
+  get_documentation: { group: 'briefing', task: 'briefing', text: 'Short topics: verdicts and scores, identifiers, samples and children, analyses and findings, screenshots and reports, errors, quota and cost, submitting and its options, tags and delete, cache and history. Omit `topic` for the overview and the list.' },
   get_skills: { group: 'briefing', task: 'briefing', text: 'This briefing, generated for you (lists only the tools you have).' },
   // submit
   submit_url: { group: 'submit', task: 'submit', text: 'Detonate a URL. Looks the URL up first and returns the existing sample unless `force: true`. Needs `confirm: true` after the user agreed.' },

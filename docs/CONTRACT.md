@@ -179,7 +179,7 @@ VMRay's own text goes only into `detail.vmray_message`. The closed vocabulary (a
 
 ## 7. Submit and manage tools
 
-Submit: free pre-lookup first (return the existing object unless `force: true`); `ctx.submitHold.admit()` before
+Submit: free pre-lookup first (return the existing object unless `reanalyze: true`, or `force: true` on submit_url); `ctx.submitHold.admit()` before
 the POST and `settle()` exactly once; `max_recursive_samples` defaulted from config and bounded by the cap; the
 caller's username goes into the VMRay comment. Manage: confirm the target exists, act, invalidate the cache,
 return the ids acted on (they are copied into the audit row: `AUDIT_ID_KEYS`).

@@ -10,12 +10,25 @@ Every call runs **as the signed-in user** and is written to the server's audit l
 its own API key; your sign-in token is never passed on.
 
 ## What you can do
-- **Look things up (free)**: `get_sample { hash }` or `get_sample { sample_id }` for the verdict and scores of a file or
-  URL VMRay already knows. Other read tools give the behaviour, indicators, child samples, analyses and screenshots.
-- **Submit (costs quota, only when enabled)**: `submit_url` detonates a URL. Submitting is switched off unless the
-  operator enabled it, and every submission needs `confirm: true` after you asked the user.
-- **Read the docs**: `get_documentation { topic }`. Topics: verdicts_and_scores, identifiers, errors,
-  quota_and_cost, submitting, cache_and_history.
+Which of these you have depends on the tool groups the operator switched on (and your account): `get_skills` lists
+exactly your tools.
+- **Look things up (free)**: `get_sample { hash }` / `{ sample_id }` for the verdict and scores of a file or URL VMRay
+  already knows; `get_sample_by_url`, `list_samples`, `get_sample_tree` (child samples), `get_sample_threat_names`.
+- **Follow an analysis (free)**: `get_submission`, `list_submissions`, `search_submissions`,
+  `list_submissions_finished`, `list_analyses`, `get_analysis`, `get_jobs`.
+- **What did it do (free)**: `get_sample_vtis`, `get_sample_iocs`, `get_sample_mitre`, `get_reputation`,
+  `get_analysis_summary` (the summary report as a digest).
+- **Show me (free)**: `list_analysis_screenshots`, `get_analysis_screenshots`, `get_analysis_file` (VTI / YARA /
+  STIX report files), `get_sample_report` (the PDF report's size and checksum).
+- **Quota (free)**: `get_quota`.
+- **Submit (costs quota, off unless enabled)**: `submit_url`, `submit_file`, `submit_email`, `reanalyze_sample`. Every
+  submission needs `confirm: true` after you asked the user.
+- **Change VMRay (off unless enabled)**: `add_tag`, `remove_tag`, `delete_submission` (irreversible, only
+  submissions this server made). `confirm: true` after you asked the user.
+- **This server's own records**: `search_local_history`, `list_audit_log`, `get_cache_stats`.
+- **Read the docs**: `get_documentation { topic }`. Topics: analyses_and_findings, cache_and_history, errors,
+  identifiers, quota_and_cost, samples_and_children, screenshots_and_reports, submit_options, submitting,
+  tags_and_delete, verdicts_and_scores.
 
 ## How to chain the tools
 1. A hash or sample id from the user → `get_sample`.

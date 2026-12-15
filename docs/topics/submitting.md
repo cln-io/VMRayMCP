@@ -3,7 +3,8 @@
 > When to submit, how to confirm, what the submit tools need and return.
 
 1. **Look up first.** `get_sample { hash }` for a file. The submit tools also look up before submitting and
-   return the existing sample instead (pass `force: true` only when the user wants a fresh analysis).
+   return the existing sample instead; pass `reanalyze: true` only when the user wants a fresh analysis (it spends
+   quota; `submit_url` also takes `force: true`, which skips the lookup but lets VMRay's cache answer).
 2. **Ask the user.** Submitting spends quota and sends the URL or file to the sandbox. Say what will be submitted
    and the expected cost (`1 + max_recursive_samples` reports at most), then call with `confirm: true`.
 3. **Keep `max_recursive_samples` low** unless the user needs the children analysed.

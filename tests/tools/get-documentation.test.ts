@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { DOC_TOPICS } from '../../src/topics.js';
+import { DOC_TOPICS, topicText } from '../../src/topics.js';
+import { ALL_TOOLS } from '../../src/tools/index.js';
 import { startHarness, type Harness } from '../helpers/app.js';
 
 let h: Harness;
@@ -10,6 +11,12 @@ describe('get_documentation', () => {
   it('lists topics derived from docs/topics, overview first', () => {
     expect(DOC_TOPICS[0]).toBe('overview');
     expect(DOC_TOPICS).toEqual(expect.arrayContaining(['errors', 'quota_and_cost', 'submitting', 'verdicts_and_scores']));
+  });
+
+  it('the overview names every topic and every shipped tool', () => {
+    const overview = topicText('overview');
+    for (const t of DOC_TOPICS.slice(1)) expect(overview.includes(t) ? t : `overview misses topic ${t}`).toBe(t);
+    for (const t of ALL_TOOLS) expect(overview.includes(`\`${t.name}`) ? t.name : `overview misses tool ${t.name}`).toBe(t.name);
   });
 
   it('returns the overview by default and every topic by name, without calling VMRay', async () => {

@@ -14,4 +14,4 @@
   doubling, at most 6 hours), then lets one submission through to test. During a hold submit tools answer
   `quota_exceeded` with `retry_after_sec`.
 - Before submitting, the submit tools look the URL or file up (free) and return the existing sample instead of
-  spending quota, unless you pass `force: true`.
+  spending quota, unless you pass `reanalyze: true` (or, for `submit_url`, `force: true`).
