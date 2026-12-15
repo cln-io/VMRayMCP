@@ -106,11 +106,12 @@ export function screenshotZip(): Buffer {
 
 export const zipReply = (zip: Buffer): FakeReply => ({ headers: { 'Content-Type': 'application/zip' }, body: zip });
 
-export const SUMMARY_V2 = {
-  _type: 'summary',
+/** additional/yara_result.json of analysis 9101 (synthetic: an object with a nested array to page). */
+export const YARA_RESULT = {
+  _type: 'yara_result',
   analysis_metadata: { analysis_id: ANALYSIS_WITH_SCREENSHOTS, verdict: 'malicious' },
-  vti: { matches: Array.from({ length: 30 }, (_, i) => ({ category: 'Network', operation: `operation ${i}`, score: i % 5 })) },
-  version: 2,
+  yara: { matches: Array.from({ length: 30 }, (_, i) => ({ rule: `Rule_${i}`, ruleset: 'synthetic', score: i % 5 })) },
+  version: 1,
 };
 
 export function stixXml(chars: number): string {
@@ -132,7 +133,7 @@ export function installMediaRoutes(fake: FakeVmray): void {
       const [, , , id, , dir, file] = req.path.split('/');
       if (Number(id) !== ANALYSIS_WITH_SCREENSHOTS) return REPLIES.notFoundEnvelope();
       const p = `${dir}/${file}`;
-      if (p === 'logs/summary_v2.json') return { headers: { 'Content-Type': 'application/octet-stream' }, body: JSON.stringify(SUMMARY_V2) };
+      if (p === 'additional/yara_result.json') return { headers: { 'Content-Type': 'application/octet-stream' }, body: JSON.stringify(YARA_RESULT) };
       if (p === 'additional/vti_result.json') return { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify([{ rule: 'a' }, { rule: 'b' }, { rule: 'c' }]) };
       if (p === 'logs/stix-report.xml') return { headers: { 'Content-Type': 'application/xml' }, body: stixXml(30_000) };
       return REPLIES.notFoundEnvelope();

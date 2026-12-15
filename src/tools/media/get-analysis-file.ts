@@ -2,7 +2,8 @@
  * get_analysis_file: a bounded excerpt of ONE report file out of an analysis archive.
  * Endpoint: GET /rest/analysis/{id}/archive/{path}, `path` from the CLOSED allow-list ARCHIVE_FILES (report text
  * only). Arbitrary paths are refused by the schema: dropped / extracted files are live malware and belong to the
- * `downloads` group. Byte cap VMRAY_MCP_MAX_REPORT_BYTES. Not cached (binary reply).
+ * `downloads` group. The summary files (logs/summary_v2.json, logs/summary.json) are NOT here: get_analysis_summary
+ * (analyses group) is the one tool for them. Byte cap VMRAY_MCP_MAX_REPORT_BYTES. Not cached (binary reply).
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -13,10 +14,9 @@ import { getAnalysisArchiveFile } from '../../vmray/api/media.js';
 import { isVmrayError } from '../../vmray/errors.js';
 import { analysisWebUrl } from '../../vmray/types.js';
 
-/** The only archive paths this tool reads (research vmray-manage-endpoints.md, archive paths, confidence V). */
+/** The only archive paths this tool reads (research vmray-manage-endpoints.md, archive paths, confidence V). The
+ * summary files are read by get_analysis_summary only. */
 export const ARCHIVE_FILES = {
-  'logs/summary_v2.json': 'json',
-  'logs/summary.json': 'json',
   'additional/vti_result.json': 'json',
   'additional/yara_result.json': 'json',
   'logs/stix-report.xml': 'xml',
@@ -51,12 +51,13 @@ function typeOf(v: unknown): string {
 export const getAnalysisFile = defineTool({
   name: 'get_analysis_file',
   title: 'Get analysis report file',
-  description: 'A bounded excerpt of one report file from an analysis archive. path is one of: logs/summary_v2.json '
-    + '(full behaviour summary, current servers), logs/summary.json (older servers), additional/vti_result.json, '
-    + 'additional/yara_result.json, logs/stix-report.xml (STIX 1). JSON: without `section` you get the top-level keys '
+  description: 'A bounded excerpt of one report file from an analysis archive. path is one of: additional/vti_result.json '
+    + '(VTI results), additional/yara_result.json (YARA matches), logs/stix-report.xml (STIX 1). For the behaviour '
+    + 'summary (processes, network, files) use get_analysis_summary instead: it reads summary_v2.json / summary.json '
+    + 'as a digest. JSON: without `section` you get the top-level keys '
     + '(type, size) and a short overview; with `section` (a key, or a dotted path of up to 4 keys like "vti.matches") that part, arrays paged by offset/limit. '
     + `XML: ${XML_CHARS_PER_REPLY} characters from offset (next_offset continues). Never returns samples or dropped files. `
-    + 'not_found = this analysis has no such file (static runs have no summary; try logs/summary.json on old servers). '
+    + 'not_found = this analysis has no such file (or the analysis does not exist). '
     + 'Args: analysis_id, path, section?, offset?, limit?.',
   input: z.object({
     analysis_id: z.number().int().positive().max(2 ** 53 - 1).describe('VMRay analysis id (from list_analyses / get_analysis).'),
@@ -84,7 +85,7 @@ export const getAnalysisFile = defineTool({
       });
     } catch (e) {
       if (isVmrayError(e) && e.kind === 'not_found') {
-        throw new ToolError('not_found', `analysis ${id} has no ${path} (or the analysis does not exist): static runs have no summary; older servers have logs/summary.json instead of logs/summary_v2.json`, false, { upstream: e.endpoint });
+        throw new ToolError('not_found', `analysis ${id} has no ${path} (or the analysis does not exist): check get_analysis; for the behaviour summary use get_analysis_summary`, false, { upstream: e.endpoint });
       }
       if (isVmrayError(e) && e.kind === 'too_large') {
         throw new ToolError('upstream_too_large', `${path} of analysis ${id} is larger than VMRAY_MCP_MAX_REPORT_BYTES; open the analysis in the VMRay web UI`, false, { upstream: e.endpoint });

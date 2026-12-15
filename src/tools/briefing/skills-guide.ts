@@ -52,11 +52,11 @@ export const TOOL_GUIDE: Readonly<Record<string, ToolGuide>> = {
   get_sample_iocs: { group: 'analyses', task: 'behaviour', text: 'Indicators (URLs, domains, IPs, files, registry, mutexes...) paged per type; filter by verdict. Give them defanged when quoting.' },
   get_sample_mitre: { group: 'analyses', task: 'behaviour', text: 'MITRE ATT&CK techniques observed.' },
   get_reputation: { group: 'analyses', task: 'lookup', text: 'Reputation-lookup results for a sample or submission (may be `unsupported`).' },
-  get_analysis_summary: { group: 'analyses', task: 'behaviour', text: 'Bounded excerpts of one analysis\'s summary report (processes, network, files) by section, for detail beyond the VTIs.' },
+  get_analysis_summary: { group: 'analyses', task: 'behaviour', text: 'THE tool for an analysis\'s summary report (summary_v2.json / summary.json): bounded excerpts by section (processes, network, files), for detail beyond the VTIs.' },
   // media
   list_analysis_screenshots: { group: 'media', task: 'media', text: 'Which screenshots one analysis has (index, size, time, duplicates), no image bytes. Call it first and pick a few distinct frames for `get_analysis_screenshots`.' },
   get_analysis_screenshots: { group: 'media', task: 'media', text: 'Screenshots of one analysis as images (a few per call; `offset` for more). Take the analysis_id from `list_analyses`; Web and Dynamic analyses have them, Static never.' },
-  get_analysis_file: { group: 'media', task: 'media', text: 'One report file of an analysis from a fixed allow list (summary JSON, VTI/YARA results, STIX). Never dropped files.' },
+  get_analysis_file: { group: 'media', task: 'media', text: 'One report file of an analysis from a fixed allow list (VTI / YARA result JSON, STIX XML). Never dropped files; for the behaviour summary use `get_analysis_summary`.' },
   get_sample_report: { group: 'media', task: 'media', text: 'The sample\'s PDF report as a resource link with its size (not inlined).' },
   // quota
   get_quota: { group: 'quota', task: 'quota', text: 'Both quota pools (licence and this server\'s API key) and any local submission hold. Free; never cached. A pool the server cannot read is "unknown", never headroom.' },

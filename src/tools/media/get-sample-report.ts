@@ -64,7 +64,7 @@ export const getSampleReport = defineTool({
       web_url: webUrl,
       source: 'live',
       fetched_at: reply.fetchedAt,
-      next: [`get_analysis_file { analysis_id: <from list_analyses { sample_id: ${id} }>, path: "logs/summary_v2.json" } for the report content`],
+      next: [`get_analysis_summary { analysis_id: <from list_analyses { sample_id: ${id} }> } for the report content`],
     };
   },
 });

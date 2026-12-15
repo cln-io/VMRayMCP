@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
 import { startHarness, type Harness } from '../helpers/app.js';
 import { REPLIES } from '../helpers/fake-vmray.js';
-import { ANALYSIS_WITH_SCREENSHOTS as A, installMediaRoutes, PDF, REPORT_SAMPLE, sha256Of, SUMMARY_V2 } from '../helpers/fake-vmray-media.js';
+import { ANALYSIS_WITH_SCREENSHOTS as A, installMediaRoutes, PDF, REPORT_SAMPLE, sha256Of, YARA_RESULT } from '../helpers/fake-vmray-media.js';
 
 const cacheRows = (h: Harness): number => (h.store.db.prepare('SELECT COUNT(*) AS n FROM cache_objects').get() as { n: number }).n;
 
@@ -20,29 +20,29 @@ beforeEach(() => {
 });
 
 describe('get_analysis_file', () => {
-  it('reads summary_v2.json as top-level keys + overview', async () => {
-    const r = await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'logs/summary_v2.json' });
+  it('reads a JSON file as top-level keys + overview', async () => {
+    const r = await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'additional/yara_result.json' });
     expect(r.isError).toBe(false);
-    expect(r.json).toMatchObject({ analysis_id: A, path: 'logs/summary_v2.json', format: 'json', source: 'live' });
-    expect(r.json.sha256).toBe(sha256Of(Buffer.from(JSON.stringify(SUMMARY_V2))));
-    expect(r.json.top_level).toContainEqual({ key: 'vti', type: 'object', keys: 1 });
-    expect(r.json.overview._type).toBe('summary');
-    expect(h.fake.requests[0].path).toBe(`/rest/analysis/${A}/archive/logs/summary_v2.json`);
+    expect(r.json).toMatchObject({ analysis_id: A, path: 'additional/yara_result.json', format: 'json', source: 'live' });
+    expect(r.json.sha256).toBe(sha256Of(Buffer.from(JSON.stringify(YARA_RESULT))));
+    expect(r.json.top_level).toContainEqual({ key: 'yara', type: 'object', keys: 1 });
+    expect(r.json.overview._type).toBe('yara_result');
+    expect(h.fake.requests[0].path).toBe(`/rest/analysis/${A}/archive/additional/yara_result.json`);
   });
 
   it('pages an array section and a top-level array', async () => {
-    const vti = await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'logs/summary_v2.json', section: 'vti' });
-    expect(vti.json).toMatchObject({ section: 'vti', section_type: 'object' });
-    expect(vti.json.content.matches).toHaveLength(21); // a nested array is cut at 20 + a "… 10 more" marker
-    expect(vti.json.content.matches[20]).toBe('… 10 more');
-    const matches = await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'logs/summary_v2.json', section: 'vti.matches', offset: 25, limit: 10 });
-    expect(matches.json).toMatchObject({ section: 'vti.matches', section_type: 'array', content: { total: 30, returned: 5, offset: 25, next_offset: null } });
-    for (const s of ['vti.nope', 'a.b.c.d.e', 'vti..matches']) {
-      expect((await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'logs/summary_v2.json', section: s })).json.error).toBe('invalid_argument');
+    const yara = await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'additional/yara_result.json', section: 'yara' });
+    expect(yara.json).toMatchObject({ section: 'yara', section_type: 'object' });
+    expect(yara.json.content.matches).toHaveLength(21); // a nested array is cut at 20 + a "… 10 more" marker
+    expect(yara.json.content.matches[20]).toBe('… 10 more');
+    const matches = await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'additional/yara_result.json', section: 'yara.matches', offset: 25, limit: 10 });
+    expect(matches.json).toMatchObject({ section: 'yara.matches', section_type: 'array', content: { total: 30, returned: 5, offset: 25, next_offset: null } });
+    for (const s of ['yara.nope', 'a.b.c.d.e', 'yara..matches']) {
+      expect((await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'additional/yara_result.json', section: s })).json.error).toBe('invalid_argument');
     }
     const arr = await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'additional/vti_result.json', limit: 2 });
     expect(arr.json.items).toMatchObject({ total: 3, returned: 2, next_offset: 2 });
-    const bad = await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'logs/summary_v2.json', section: 'nope' });
+    const bad = await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'additional/yara_result.json', section: 'nope' });
     expect(bad.json.error).toBe('invalid_argument');
   });
 
@@ -55,7 +55,8 @@ describe('get_analysis_file', () => {
   });
 
   it('refuses every path outside the allow list before any upstream call', async () => {
-    for (const path of ['files/dropped.exe', '../logs/summary_v2.json', 'logs/summary_v2.json/../../x', 'screenshots/0.png', 'report/report.pdf', 'additional/analysis.pcap']) {
+    for (const path of ['files/dropped.exe', '../logs/summary_v2.json', 'logs/summary_v2.json/../../x', 'screenshots/0.png', 'report/report.pdf', 'additional/analysis.pcap',
+      'logs/summary_v2.json', 'logs/summary.json']) { // the summaries are get_analysis_summary's
       expect((await h.callTool(token, 'get_analysis_file', { analysis_id: A, path })).json.error).toBe('invalid_argument');
     }
     expect((await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'logs/stix-report.xml', section: 'x' })).json.error).toBe('invalid_argument');
@@ -63,28 +64,29 @@ describe('get_analysis_file', () => {
   });
 
   it('answers not_found for a file the analysis does not have', async () => {
-    const r = await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'logs/summary.json' });
+    const r = await h.callTool(token, 'get_analysis_file', { analysis_id: A + 1, path: 'additional/yara_result.json' });
     expect(r.json).toMatchObject({ error: 'not_found', retryable: false });
+    expect(r.json.message).toContain('get_analysis_summary');
   });
 
   it('treats an HTML page (by type or by content) and broken JSON as an outage', async () => {
     h.fake.route('GET', '/rest/analysis/:id/archive/:dir/:file', () => REPLIES.html200());
-    expect((await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'logs/summary_v2.json' })).json.error).toBe('upstream_unavailable');
+    expect((await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'additional/yara_result.json' })).json.error).toBe('upstream_unavailable');
     h.fake.route('GET', '/rest/analysis/:id/archive/:dir/:file', () => ({ headers: { 'Content-Type': 'application/octet-stream' }, body: '<!DOCTYPE html><html>login</html>' }));
     expect((await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'logs/stix-report.xml' })).json.error).toBe('upstream_unavailable');
     h.fake.route('GET', '/rest/analysis/:id/archive/:dir/:file', () => ({ headers: { 'Content-Type': 'application/octet-stream' }, body: '{"half": ' }));
-    expect((await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'logs/summary_v2.json' })).json.error).toBe('upstream_unavailable');
+    expect((await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'additional/yara_result.json' })).json.error).toBe('upstream_unavailable');
   });
 
   it('refuses a file over the report byte cap', async () => {
     h.fake.route('GET', '/rest/analysis/:id/archive/:dir/:file', () => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ x: 'y'.repeat(h.config.features.maxReportBytes) }) }));
-    expect((await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'logs/summary_v2.json' })).json.error).toBe('upstream_too_large');
+    expect((await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'additional/yara_result.json' })).json.error).toBe('upstream_too_large');
   });
 
   it('keeps a big section within the reply budget and says how to get the rest', async () => {
     const big = { processes: Array.from({ length: 100 }, (_, i) => ({ pid: i, cmd: 'c'.repeat(450), files: Array.from({ length: 20 }, (_, j) => `file-${j}-${'p'.repeat(400)}`) })) };
     h.fake.route('GET', '/rest/analysis/:id/archive/:dir/:file', () => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(big) }));
-    const r = await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'logs/summary_v2.json', section: 'processes', limit: 100 });
+    const r = await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'additional/yara_result.json', section: 'processes', limit: 100 });
     expect(Buffer.byteLength(JSON.stringify(r.json))).toBeLessThanOrEqual(h.config.mcp.replyBudgetBytes);
     expect(r.json.budget).toMatchObject({ reduced: true, cutSections: ['content'] });
     expect(r.json.content.truncated).toBe(true);
@@ -92,9 +94,9 @@ describe('get_analysis_file', () => {
   });
 
   it('caches nothing', async () => {
-    await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'logs/summary_v2.json' });
-    await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'logs/summary_v2.json' });
-    expect(h.fake.count('GET', `/rest/analysis/${A}/archive/logs/summary_v2.json`)).toBe(2);
+    await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'additional/yara_result.json' });
+    await h.callTool(token, 'get_analysis_file', { analysis_id: A, path: 'additional/yara_result.json' });
+    expect(h.fake.count('GET', `/rest/analysis/${A}/archive/additional/yara_result.json`)).toBe(2);
     expect(cacheRows(h)).toBe(0);
   });
 });

@@ -19,12 +19,12 @@ dropped: those are live malware and are not available through these tools.
 
 ## Report files
 `get_analysis_file { analysis_id, path }` reads one report file out of the analysis archive. Only these paths:
-`logs/summary_v2.json` (the full behaviour summary; current servers), `logs/summary.json` (older servers),
-`additional/vti_result.json`, `additional/yara_result.json`, `logs/stix-report.xml` (STIX 1).
+`additional/vti_result.json`, `additional/yara_result.json`, `logs/stix-report.xml` (STIX 1). The behaviour summary
+(`summary_v2.json` / `summary.json`) is read by `get_analysis_summary { analysis_id }`, as a digest by section.
 - JSON: first call without `section` to see the top-level keys and their sizes; then `section: "<key>"` or a
-  dotted path like `section: "vti.matches"`; arrays are paged with `offset` / `limit`.
+  dotted path like `section: "a.b"`; arrays are paged with `offset` / `limit`.
 - XML: 12 000 characters per call from `offset`; `next_offset` continues.
-- `not_found` = the analysis has no such file (static runs have no summary; old servers only `logs/summary.json`).
+- `not_found` = the analysis has no such file (or the analysis id is unknown: check `get_analysis`).
 
 ## PDF report
 `get_sample_report { sample_id }` checks the PDF report VMRay generated: `available`, `bytes`, `sha256`. The PDF is

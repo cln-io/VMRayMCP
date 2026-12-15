@@ -22,7 +22,7 @@ export const getAnalysisSummary = defineTool({
   name: 'get_analysis_summary',
   title: 'Get analysis summary (digest)',
   description: 'A bounded digest of one analysis run\'s summary file (VMRay summary_v2.json, or summary.json on older '
-    + 'servers), never the raw file. Sections (pick with `sections`, default all): overview (verdict: unknown is NOT '
+    + 'servers), never the raw file; the one tool for the summary file. Sections (pick with `sections`, default all): overview (verdict: unknown is NOT '
     + 'clean, VTI summary score, classifications, threat names, run metadata), vtis (behaviour findings, strongest first), '
     + 'mitre (ATT&CK techniques with tactics), network (domains / IPs / URLs contacted, malicious first), files (created / '
     + 'dropped / extracted files: name, sha256, verdict, archive_path), processes (image, command line, why monitored), '
