@@ -189,12 +189,31 @@ Two views of one diagnosis core, every finding with a fix (docs/DIAGNOSE.md, sym
   per-request correlation (`X-Request-Id`), tool-call / VMRay-call / refusal tables, a token explainer and a
   paste-safe report. Access: `VMRAY_MCP_DIAGNOSE_TOKEN` (Bearer, or the sign-in form → session cookie) or an MCP
   token of a member of `VMRAY_MCP_DIAGNOSE_USER_GROUP`. Enabled without either is a configuration error.
-- **CLI**: `npm run diagnose -- doctor` (or `node dist/cli/index.js doctor` in the container; `--json` on every
-  command; `help` lists them grouped). Health: `doctor [--quick]` (exit 1 on an error), `config`,
-  `token explain -`, `live-check [--only L3,L8]`, `version`. Store & cache (DB read-only): `store`,
-  `cache stats|list|show|probe`. Activity: `logs [--follow]`, `calls`, `audit`, `history`, `report`. VMRay:
-  `vmray ping|quota`, `vmray get <path>` (one read-only GET, shape only). MCP: `mcp list|call`. `--url <server>`
-  reads a running server's `/diagnose` API instead of the local DB (health and activity commands).
+- **CLI**: `npm run diagnose -- <command>`, or `node dist/cli/index.js <command>` in the container. Every command
+  takes `--json`; `help` lists them grouped.
+
+| Area | Command | What it shows |
+|---|---|---|
+| Health | `doctor [--quick]` | Every finding with its fix; exit 1 on an error finding |
+| Health | `config` | The configuration in effect (names and states, no secret values) |
+| Health | `token explain -` | Why a pasted token is accepted or refused |
+| Health | `live-check [--only L3,L8] [--full]` | Read-only checks of what this VMRay really answers (docs/LIVE-CHECKS.md) |
+| Health | `version` | Version, git sha, build date, schema, tool groups on and off |
+| Store & cache | `store` | Database file, journal mode, tables, row counts, free disk |
+| Store & cache | `cache stats` | Cache size, lifetime, share of calls answered from cache, per-tool latency |
+| Store & cache | `cache list` / `cache show` | The cached objects, and one of them |
+| Store & cache | `cache probe` | Proves live-then-cached on a throwaway store |
+| Activity | `logs [--follow]` | Recent log lines |
+| Activity | `calls` | Tool calls and VMRay calls |
+| Activity | `audit` | The audit trail of submit, tag and delete calls |
+| Activity | `history` | What was looked up, by whom (caller shown as a tag) |
+| Activity | `report` | A paste-safe report of all of the above |
+| VMRay | `vmray ping` / `vmray quota` | Reachability and quota |
+| VMRay | `vmray get <path>` | One read-only GET; prints the shape of the reply, not its values |
+| MCP | `mcp list` / `mcp call` | The tools a client would see, and one call |
+
+  The store and cache commands open the database read-only. `--url <server>` reads a running server's `/diagnose`
+  API instead of the local database (health and activity commands only).
 
 No value of a secret, no token, no tool argument, sample URL or filename, and no configured host name appears in
 either (URLs show a host class and a fingerprint).
