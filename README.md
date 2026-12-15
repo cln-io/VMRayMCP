@@ -171,8 +171,9 @@ Operators can check the deployment end to end with `GET /selftest` (`Authorizati
 <VMRAY_MCP_SELFTEST_TOKEN>`; off when unset): configuration, local DB, the MCP tool list in process, VMRay
 reachability and both quota pools. It never submits anything.
 
-First run against a real VMRay: docs/LIVE-CHECKS.md. `npm run live-check` (read-only, spends no quota) checks the
-API assumptions the tests cannot; the rest of the list is manual.
+First run against a real VMRay: docs/LIVE-CHECKS.md. `npm run live-check` (in the image: `node dist/live-check.js`;
+read-only, spends no quota) checks the API assumptions the tests cannot; the rest of the list is manual. The last
+recorded production run is in docs/LIVE-CHECKS.md.
 
 ## Troubleshooting
 

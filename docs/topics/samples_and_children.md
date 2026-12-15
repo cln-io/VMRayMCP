@@ -15,5 +15,9 @@
 - **Lists are bounded and oldest first**: `list_samples` returns at most 100 samples by ascending `sample_id`.
   `next` is the exact next-page call (`after_id` = the last id shown); `null` means VMRay has no more. The total is
   never counted (`total_is_lower_bound`). A page cut to fit the reply size keeps a prefix, so `next` skips nothing.
+- **The most recent samples**: `list_samples { order: "newest", limit: N }` in one call. Newest first is one page
+  (no `next`; raise `limit` up to 100 for more). It works only where VMRay sorts newest first: the server checks the
+  reply really comes back descending, and answers `unsupported` otherwise (then use
+  `list_submissions_finished { from, to }` over a recent window). Never page from the oldest to find the newest.
 - **Pending**: a node or sample with `pending: true` is still being analysed; its verdict can still change.
 - **Not available**: listing by creation date range (unverified on VMRay; not built).

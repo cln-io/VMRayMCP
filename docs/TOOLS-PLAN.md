@@ -11,7 +11,8 @@ registry (name, group, kind): a new tool adds its row here in the same change.
 - **T** third-party code only: seen in someone else's working client. The tool reports `unsupported` on a
   404/405 without VMRay's envelope, and the endpoint is on the first-run list in docs/LIVE-CHECKS.md.
 
-All lists are bounded (`limit`, clamped) and paged (`after_id` → VMRay `_last_id` + `_order=asc` via
+All lists are bounded (`limit`, clamped) and paged (`after_id` → VMRay `_last_id`, or `_min_id` = after_id + 1 where
+VMRay refuses `_last_id` (production 2026.4.0 on `/rest/sample`), remembered per endpoint, + `_order=asc` via
 `listBounded()`; `before_id` on this server's own tables; `offset` where the tool pages locally); `next` is the
 literal next-page call, `follow_up` the suggested other calls (CONTRACT §5.1). Tools that can answer from the cache
 take `fresh: true` and say `source` / `fetched_at`.
@@ -24,14 +25,14 @@ take `fresh: true` and say `source` / `fetched_at`.
 | `get_sample_by_url` | read | `GET /rest/sample?sample_url=` + the record | O | 400 = `unsupported` (older servers); the URL → sample mapping is cached once found |
 | `get_sample_threat_names` | read | `GET /rest/sample/{id}/threat_names`, `/classifications` | V | own vs. children's names; not cached |
 | `get_sample_tree` | read | `GET /rest/sample/{id}` per node (children + `sample_parent_sample_ids`) | O | `depth` ≤ 4, `max_nodes` ≤ 50, deadline split; each finished node cached |
-| `list_samples` | read | `GET /rest/sample`, `GET /rest/sample/type/{type}` | T | `after_id` paging; `total_is_lower_bound`; never cached |
+| `list_samples` | read | `GET /rest/sample`, `GET /rest/sample/type/{type}` | T | `after_id` paging (cursor form decided in `listBounded`); `order: "newest"` = one page via `_order=desc`, only where VMRay returns descending ids (else `unsupported`); `total_is_lower_bound`; never cached |
 
 ## analyses (read, default on)
 
 | tool | kind | endpoint(s) | confidence | notes |
 |---|---|---|---|---|
 | `get_submission` | read | `GET /rest/submission/{id}` | O | cached only when finished |
-| `list_submissions` | read | `GET /rest/submission[?submission_sample_id= \| ?submission_parent_submission_id=]` | V | parent filter needs VMRay ≥ 4.2.0 |
+| `list_submissions` | read | `GET /rest/submission[?submission_sample_id= \| ?submission_parent_submission_id=]` | V | parent filter needs VMRay ≥ 4.2.0; `order: "newest"` as `list_samples` (desc unverified live, checked per reply) |
 | `search_submissions` | read | `GET /rest/submission/search?query=url like "…"` / `url == "…"` | V (`like`) / T (`==`) | the query is built by the server from `url` + `match`, never taken raw |
 | `list_submissions_finished` | read | `GET /rest/submission/finish_time/{from}~{to}[?submission_verdict=]` | T | UTC window; 404/405 = `unsupported` |
 | `list_analyses` | read | `GET /rest/analysis/sample/{id}`, `GET /rest/analysis/submission/{id}` | V | `analysis_user_email` never carried; not cached |

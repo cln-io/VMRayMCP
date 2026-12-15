@@ -10,7 +10,7 @@ fake cannot test. Work through it once per new deployment (and after a VMRay upg
 1. **Read-only part, automatic**: `npm run live-check` (or `node dist/live-check.js` after `npm run build`) with
    the server's environment (`VMRAY_BASE_URL`, `VMRAY_API_KEY`, ...). It registers only the read groups, calls the
    shipped read tools in process plus a few raw GETs, spends no quota and changes nothing. It prints one JSON report on stdout (the tool calls' log lines go to stderr, so `npm run --silent live-check | jq` works):
-   per item below (`L1` … `L14`) an outcome and bounded facts (ids, counts, key names, status words; never a URL,
+   per item below (`L1` … `L15`) an outcome and bounded facts (ids, counts, key names, status words; never a URL,
    file name, tag, comment, address or VMRay error text):
    - `as_built`: VMRay answered the way the code assumes.
    - `differs`: look at the facts and the item's "adjust" line.
@@ -33,18 +33,49 @@ case to the tool's test so the fake stays true.
 |---|---|---|---|
 | L1 | `GET /rest/system_info` answers `version` and `api_items_per_request` (403 for a key without admin rights) | raw GET | `src/vmray/api/system.ts`, `systemVersion()`; `get_quota` server section |
 | L2 | `quota_info` (license pool, with a reset date), `api_key/quota` (an object, a one-element list or typed pools), `billing_info` (`verdict_*` / `report_*` / `end_date`) are readable | `get_quota`: status of each pool, number of key pools, whether a reset date was found | `src/vmray/api/quota.ts` (`readLicensePool`, `RESET_KEYS`), `src/vmray/api/billing.ts` (`readBilling`, `readKeyPools`) |
-| L3 | `GET /rest/sample` honours `_limit`, `_order=asc` and `_last_id` (ids greater than it), third-party code only | `list_samples` twice: limit respected, ascending ids, second page starts after `after_id` | `src/vmray/api/paging.ts` (`listBounded`), `src/vmray/api/sample-lists.ts`; if `_last_id` is ignored, `after_id` paging of every list tool is wrong |
+| L3 | `GET /rest/sample` honours `_limit`, `_order=asc` and a cursor: `_last_id` (ids greater than it), else `_min_id` = after_id + 1 (`listBounded` falls back once on a 400 naming `_last_id` and remembers the form per endpoint) | `list_samples` twice: limit respected, ascending ids, second page starts after `after_id`; fact `cursor_form` | `src/vmray/api/paging.ts` (`listBounded`, the one cursor seam), `src/vmray/api/sample-lists.ts`; see L15 for the raw facts |
 | L4 | `GET /rest/sample/type/{sample_type}` filters by type (path form, third-party code only) | `list_samples { type }` with a type seen in L3 | `listSamples()` in `src/vmray/api/sample-lists.ts` (try `?sample_type=`), or drop the `type` argument |
 | L5 | submission records carry `submission_tags` (list or comma string) and a boolean `submission_finished`; a raw list honours `_limit`; whether `continuation_id` appears | `list_submissions` + raw `GET /rest/submission/{id}` + raw `GET /rest/submission?_limit=2` | `tagsOf()` in `src/tools/tags/tag-target.ts` and in `delete-submission.ts` (delete refuses when the tags cannot be read); `listBounded()` |
-| L6 | `GET /rest/submission/finish_time/{from}~{to}` exists (third-party code only); times `YYYY-MM-DDTHH:MM:SS`, zone-less UTC | `list_submissions_finished` over the last 7 days | `listSubmissionsFinishedBetween()` in `src/vmray/api/submission-lists.ts` (time format, `_min_id` instead of `_last_id`) |
+| L6 | `GET /rest/submission/finish_time/{from}~{to}` exists (third-party code only); times `YYYY-MM-DDTHH:MM:SS`, zone-less UTC | `list_submissions_finished` over the last 7 days (page one only) | `listSubmissionsFinishedBetween()` in `src/vmray/api/submission-lists.ts` (time format); its cursor goes through `listBounded` like every list |
 | L7 | `GET /rest/sample?sample_url=` finds a URL sample; `submission/search` takes `url like "…"` (vendor) and `url == "…"` (third-party) | `get_sample_by_url` + `search_submissions` both modes, with the URL of a URL sample from L3 | `lookupSampleByUrl()` in `src/vmray/api/samples.ts`, `searchSubmissionsByUrl()` in `submission-lists.ts` (query text) |
-| L8 | `analysis_job_status` words are in the finished / in-progress sets; analysis records carry `analysis_tags` | `list_analyses { sample_id }` + raw `GET /rest/analysis/{id}` | `FINISHED_STATES` / in-progress set in `src/tools/shared/analysis-state.ts` (an unknown word = "not final", never cached); `tagsOf()` |
+| L8 | analysis rows carry `analysis_job_status` and its words are in the finished / in-progress sets; analysis records carry `analysis_tags` | `list_analyses { sample_id }` + raw `GET /rest/analysis/{id}` + raw `GET /rest/analysis/sample/{id}?_limit=1`; facts `job_status_words` (known words), `unknown_status_words`, `job_status_missing` (rows without one), `list_row_status_keys` / `record_status_keys` (status-like key NAMES and their types), `record_job_status` | `normalizeAnalysis()` in `src/vmray/types.ts` (field name) and `FINISHED_STATES` / in-progress set in `src/tools/shared/analysis-state.ts` (an unknown or missing word = "not final", never cached); `tagsOf()` |
 | L9 | job records and their `job_status` words (`inwork`, …); "No such element" when nothing runs | `get_jobs { submission_id }` of a running submission (skipped when none) | `normalizeJob()` in `analysis-state.ts` |
 | L10 | reputation lookups per submission (vendor) and per sample (third-party code only) | `get_reputation` both ways | `src/vmray/api/reputation.ts`; the sample form answers `unsupported` already |
-| L11 | `logs/summary_v2.json` field names match the digest (`analysis_metadata`, `vti`, `mitre_attack`, `extracted_files`, `processes`, network parts, remarks) | `get_analysis_summary` on a finished analysis: version, overview verdict, section totals | `src/tools/shared/summary-digest.ts` (all-zero totals on a malicious analysis = field names differ) |
+| L11 | (L11-L13 pick a finished analysis by its status word, else one of a finished submission: fact `picked_by`) `logs/summary_v2.json` field names match the digest (`analysis_metadata`, `vti`, `mitre_attack`, `extracted_files`, `processes`, network parts, remarks) | `get_analysis_summary` on a finished analysis: version, overview verdict, section totals | `src/tools/shared/summary-digest.ts` (all-zero totals on a malicious analysis = field names differ) |
 | L12 | `additional/vti_result.json` exists in a finished analysis archive | `get_analysis_file { path: "additional/vti_result.json" }` | `ARCHIVE_FILES` in `src/tools/media/get-analysis-file.ts` |
 | L13 | screenshots are `screenshots/<n>.png` (+ `index.log`) inside `archive?filenames=screenshots/*`, for dynamic AND web analyses | `list_analysis_screenshots` on one finished `vmray` and one `vmray_web` analysis | `FRAME_NAME_RE` / `INDEX_NAME` in `src/tools/shared/screenshots.ts`; the archive filter in `src/vmray/api/archives.ts` |
-| L14 | per-sample reads: `/vtis` (array), `/iocs` (object by category), `/mitre_attack`, `/threat_names`, `/classifications`, `/report` (PDF) | the matching tools on a finished sample | `src/vmray/api/samples.ts`, `analysis-reads.ts`, `sample-lists.ts`, `reports.ts` |
+| L14 | per-sample reads: `/vtis` and `/mitre_attack` (an array, or an object holding it: read either way since 2026-12-15), `/iocs` (object by category), `/threat_names`, `/classifications`, `/report` (PDF) | the matching tools on a finished sample; on a tool error its HTTP status (`vtis_error` / `mitre_error`); always the raw shape of `/vtis` and `/mitre_attack` (`raw_vtis` / `raw_mitre`: HTTP status or error kind, `shape`, top-level key names, the first row's key names) | `src/vmray/api/samples.ts` (`mitreRows`), `analysis-reads.ts` (`vtiRows`), `normalizeVti` / `normalizeMitre` in `src/tools/shared/analysis-state.ts`, `sample-lists.ts`, `reports.ts` |
+| L15 | list capabilities of `GET /rest/sample` and `GET /rest/submission`: which cursor spelling is accepted AND honoured, whether `_order=desc` is accepted and returns descending ids | raw GETs (≤ 4 per list, 2-3 rows each): page one ascending, then `_last_id=<first id>`, `_min_id=<first id + 1>`, `_order=desc`; facts per list: `asc_ids`, and for `last_id` / `min_id` / `order_desc` `{ accepted, honoured, ids }` or `{ accepted: false, error_kind, status }` | `listBounded()` in `src/vmray/api/paging.ts`: the tools learn the same at run time (cursor fallback, newest-first check); `differs` = no cursor at all on a list: page two of that list answers `unsupported` |
+
+## Recorded runs
+
+Facts only (no hostnames, keys or account names). Re-run after a change to the items above and append a row set.
+
+### 2026-12-15, VMRay Platform 2026.4.0, first production run (`node dist/live-check.js`)
+
+| id | outcome | facts / reading | what changed in the code |
+|---|---|---|---|
+| L1 | as_built | version 2026.4.0, `api_items_per_request` 50 | — |
+| L2 | as_built | | — |
+| L3 | **differs** | page one fine (limit respected, ascending ids); page two `GET /rest/sample?_limit=..&_order=asc&_last_id=N` → HTTP 400 "Unknown parameter '_last_id'", tool `upstream_rejected` | `listBounded` falls back to `_min_id = N + 1` on that 400, once, and remembers the form per endpoint; both refused → `unsupported` (no cursor on this list). Next run: L3 `cursor_form`, L15 |
+| L4 | as_built | | — |
+| L5 | as_built | `_limit` honoured, no `continuation_id` seen | — |
+| L6 | as_built | page one only (no cursor was exercised) | — |
+| L7 | skipped | no URL sample among the first samples listed | — |
+| L8 | **differs** | `job_status_words: [null]`, `analysis_tags: "array"`, analyzers `["vmray_web"]`: every listed analysis row had NO job status word (the old check counted a missing word as an unknown one) | the check now reports `job_status_missing` and the status-like key names of the list row and of the record. UNVERIFIED until the next run: whether `analysis_job_status` is absent from list rows only, from records too, or renamed. Until then every analysis reads `finished: null` (verdict "not final", nothing cached): safe, but L11-L13 found no finished analysis, so they now fall back to the analyses of a finished submission |
+| L9 | skipped | no running submission | — |
+| L10 | as_built | | — |
+| L11 | skipped | no finished analysis (see L8) | fallback `picked_by: finished_submission` |
+| L12 | skipped | (see L8) | as L11 |
+| L13 | skipped | (see L8) | as L11 |
+| L14 | **differs** | `vtis: upstream_unavailable`, `mitre: upstream_unavailable`, `iocs: 0`, `threat_names: ok`, `report: true` | most likely the array-only reply check (`upstream_unavailable` is how a VMRay envelope of the wrong shape surfaces; `/threat_names`, an object, worked): both are now read as object or array, rows under known keys (`threat_indicators` / `vtis`, `mitre_attack_techniques` / `techniques`). UNVERIFIED: it could also be an HTTP 404 without envelope or a 5xx; the next run's `raw_vtis` / `raw_mitre` and `vtis_error.status` settle it |
+| L15 | (new) | — | added for the next run |
+
+Usage seen the same day: a chat model asked for "the 3 most recent submissions" needed six tool calls (every list
+oldest first). `list_samples` / `list_submissions` now take `order: "newest"` (one page), used only where VMRay
+accepts `_order=desc` AND returns descending ids (checked on every unverified reply; refused or ignored =
+`unsupported`, remembered). `_order=desc` is not seen in any client code: L15 `order_desc` says whether this
+deployment offers it.
 
 ## Manual items (spend quota or change state)
 
@@ -60,7 +91,10 @@ case to the tool's test so the fake stays true.
 
 ## Also unverified, not checked by anything
 
-- Ordering of every list without `_order=asc` (the tools always send it).
+- Ordering of every list without `_order=asc` (the tools always send it). `_order=desc`: probed by L15, checked by
+  the tools on every reply until verified per endpoint; the meaning of a cursor combined with `_order=desc` is
+  unknown, so newest first is one page only.
+- `_min_id` (the fallback cursor) on lists other than `/rest/sample` and `/rest/submission`: L15 covers those two.
 - `GET /rest/continuation/{id}` behaviour beyond the first hop (`listBounded` follows at most 3 requests).
 - Range filters on `created` (`/rest/sample/created/{a}~{b}`): not built.
 - `GET /rest/analysis/{id}/archive/screenshots` (≥ 2023.4): not built.

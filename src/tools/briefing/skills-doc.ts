@@ -395,6 +395,7 @@ function section11(v: View): string {
     ['ATT&CK techniques', ['get_sample_mitre']],
     ['Screenshots', ['list_analyses', 'list_analysis_screenshots', 'get_analysis_screenshots']],
     ['Report / summary detail', ['get_analysis_summary', 'get_analysis_file', 'get_sample_report']],
+    ['The last N samples / submissions (one call: order: "newest", limit: N)', ['list_samples', 'list_submissions']],
     ['Recent activity in VMRay', ['list_samples', 'list_submissions', 'list_submissions_finished', 'get_analysis', 'get_reputation']],
     ['Quota left', ['get_quota']],
     ['Submit something', ['submit_url', 'submit_file', 'submit_email', 'reanalyze_sample']],

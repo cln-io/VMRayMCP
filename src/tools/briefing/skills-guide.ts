@@ -37,12 +37,12 @@ export const TOOL_GUIDE: Readonly<Record<string, ToolGuide>> = {
   // samples
   get_sample: { group: 'samples', task: 'lookup', text: 'The first call for any hash (md5/sha1/sha256) or sample_id: verdict, `score` (severity), `vti_score` (evidence on this sample), threat names, child sample ids, `pending`, `web_url`. Unknown hash = `not_found` (VMRay has never seen it: that is not "clean").' },
   get_sample_by_url: { group: 'samples', task: 'lookup', text: 'Is this URL already known to VMRay? The URL sample, free. `unsupported` on older VMRay versions: then `search_submissions`.' },
-  list_samples: { group: 'samples', task: 'lookup', text: 'Recent samples as a bounded page (filter by type or creation time). For browsing, not for finding one hash: use `get_sample` for that.' },
+  list_samples: { group: 'samples', task: 'lookup', text: 'Samples as a bounded page, oldest first and paged with `after_id`; the most recent N in ONE call with `order: "newest", limit: N` (one page; `unsupported` = this VMRay cannot sort newest first). Filter by exact type. For browsing, not for finding one hash: use `get_sample` for that.' },
   get_sample_tree: { group: 'samples', task: 'behaviour', text: 'The child-sample tree (attachments, extracted URLs, dropped files) with each node\'s verdict. Use it to explain a parent\'s verdict: it usually comes from a child.' },
   get_sample_threat_names: { group: 'samples', task: 'behaviour', text: 'Threat names and classifications of one sample (small). They mostly sit on deep children.' },
   // analyses
   get_submission: { group: 'analyses', task: 'progress', text: 'One submission: finished or not, its sample, its analyses. Poll this after a submit (or when `get_sample` says `pending: true`) until `finished`.' },
-  list_submissions: { group: 'analyses', task: 'progress', text: 'Submissions as a bounded page, optionally of one sample or one parent submission ("who submitted this, when").' },
+  list_submissions: { group: 'analyses', task: 'progress', text: 'Submissions as a bounded page, optionally of one sample or one parent submission ("who submitted this, when"); oldest first by default. "The last N submissions" = ONE call `list_submissions { order: "newest", limit: N }`; if that answers `unsupported`, use `list_submissions_finished` over a recent window instead of paging from the oldest.' },
   search_submissions: { group: 'analyses', task: 'lookup', text: 'Find submissions by URL (`match: exact | like`). The query is built by the server; never pass VMRay query syntax.' },
   list_submissions_finished: { group: 'analyses', task: 'progress', text: 'Submissions that finished in a UTC time window, optionally one verdict ("what finished overnight").' },
   list_analyses: { group: 'analyses', task: 'progress', text: 'The analyzer runs (Dynamic VM, Web browser, Static) of a sample or submission, with their analysis_id, which screenshots and report files need.' },

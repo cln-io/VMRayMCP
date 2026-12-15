@@ -37,4 +37,8 @@ names a dropped file inside the analysis archive (the files themselves are live 
 ## Lists and paging
 VMRay lists are ordered by id ascending and paged with `after_id` (the `next` field is the literal next call);
 `total_is_lower_bound: true` means VMRay had more than this page. Lists are always read live (never cached).
-Recent work: `list_submissions_finished { from, to }` (UTC; may be `unsupported` on some deployments).
+The last N submissions: `list_submissions { order: "newest", limit: N }`, one call, one page (no `next`). If it
+answers `unsupported` (this VMRay does not sort newest first), use `list_submissions_finished { from, to }` (UTC;
+may itself be `unsupported` on some deployments) over a recent window. Never page from the oldest to find the newest.
+A list error `unsupported` on page two means this VMRay offers no cursor for that list: only the first page is
+readable (raise `limit`, or narrow with a filter).

@@ -181,7 +181,8 @@ has to sign in. More in docs/DIAGNOSE.md.
    You do this once; after that the dot next to VMRay is green.
 3. Ask in plain words. Examples:
    - "Has VMRay seen the file with SHA-256 `<hash>`? What was the verdict?"
-   - "Show the latest submissions and their verdicts."
+   - "Show the latest submissions and their verdicts." (the assistant asks VMRay for the newest first in one
+     call; on a VMRay that cannot sort newest first it says so and uses a recent time window instead)
    - "For sample `<id>`: which indicators (domains, IPs, files) did the analysis find?"
    - "Show the screenshots of analysis `<id>`."
    - "How much VMRay quota is left this month?"
