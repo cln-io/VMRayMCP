@@ -6,11 +6,21 @@
   </picture>
 </p>
 
-# vmray-mcp
+<h1 align="center">VMRay MCP</h1>
 
-An MCP (Model Context Protocol) server that gives chatbots and agents access to a **VMRay** malware-analysis
-sandbox: look up samples by hash or id, read verdicts and evidence, and (only when the operator enables it) submit
-URLs and files or manage objects.
+<p align="center"><b>Ask your malware sandbox a question. Get the verdict and the evidence back.</b></p>
+
+VMRay MCP connects chatbots and AI agents to your **VMRay** sandbox through the Model Context Protocol. An analyst
+types "is this hash malicious?" and the assistant looks up the sample, reads the verdict, the behaviour findings,
+the IOCs and the screenshots, and answers in plain words.
+
+- **34 tools, read-only out of the box.** Submitting, tagging and deleting are separate groups that stay off until
+  you switch them on, and every such call is confirmed and audited.
+- **Fast on the second ask.** Finished analyses are cached locally, so a repeat read takes milliseconds and spends
+  no VMRay call.
+- **Built for a real SOC.** Single sign-on through your identity provider, one container, no extra database.
+
+### Under the hood
 
 - Stateless Streamable HTTP endpoint `POST /mcp`, protected as an OAuth 2.0 resource server (local JWT validation
   against your identity provider's JWKS, protected-resource metadata, per-user rate limit).
