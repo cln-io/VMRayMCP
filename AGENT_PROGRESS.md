@@ -29,6 +29,17 @@ Integrator: merge the five tool branches, apply the decided fixes, consistency p
 
 - CI green on main (run 49551410584: npm ci, typecheck, lint, 454 tests, build; actions pinned by SHA).
 
+## Diagnose (2026-12-15)
+- feature/diagnose merged --no-ff into main (clean; the branch sat on main 31c02f5); worktree, local and remote
+  branch removed. /diagnose page + JSON API + CLI as in docs/DIAGNOSE.md.
+- First real browser run (e2e/diagnose.spec.ts, `npm run test:e2e`, own CI job) found and fixed: browser sign-in
+  refused (Referrer-Policy no-referrer → Origin: null → 403); the log mask turned "no bearer token" into
+  "no bearer ***" (every missing-token refusal counted as `other`) — the mask is fail-closed with a fixed prose
+  allow-list (PROSE_AFTER_KEYWORD in src/log.ts) and the CLI output now passes the page's redaction; the token
+  explainer said "accepted" for a caller /mcp refuses (MCP_USER_GROUP); layout (cards in columns, narrow window,
+  dark-mode buttons, env defaults hidden behind a toggle, log line alignment); body-limit wording.
+- Smoke: diagnose scenarios D1-D8 + K2 (docs/LOCAL-SMOKE.md); 59/59 PASS.
+
 ## Open (owner)
 - research/*.md (committed before the integration) names other projects and vendors' customers as sources;
   src/, docs/ and README no longer do. Decide whether research/ stays in this repo.
