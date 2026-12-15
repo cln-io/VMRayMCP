@@ -108,6 +108,25 @@ without showing the expected values. It lists which tool groups the caller would
 check chain", it then runs `/mcp`'s own verifier and names the refusal code. The token is neither stored nor
 logged; the request body never reaches a logging middleware.
 
+## Browser test
+
+`e2e/diagnose.spec.ts` drives the page in headless Chromium against the **built** server (`node dist/index.js`), the
+test suite's fake VMRay and a local JWKS, all on 127.0.0.1 (ports 39310-39311; `e2e/world.ts`):
+
+```bash
+npm run build
+npx playwright install chromium     # once
+npm run test:e2e                    # VMRAY_MCP_E2E_SHOTS=/some/dir also saves screenshots
+npx tsx e2e/serve.ts                # the same world with some traffic, left running for a manual look
+```
+
+It covers the sign-in form and the cookie flags, every overview card, the log view (filter, follow, pause, a
+request id → that request's lines), the tables, the token explainer (the pasted token never shows up again in an
+API reply or the server log), copy / download of the report, light, dark and a 400 px window (no horizontal
+scroll), zero console errors and CSP violations, hostile text (`<script>`, `<img onerror>`) rendered as text, a
+wrong token refused and rate-limited, sign-out, and every `/diagnose` path 404 with the feature off. It is not part
+of `npm test`; CI runs it as its own job.
+
 ## The CLI
 
 | Command | What it does |

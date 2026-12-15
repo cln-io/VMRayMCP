@@ -209,6 +209,12 @@ export class FakeVmray {
     ))[0];
   }
 
+  /** The handler that answers this method + path right now (to wrap it in an override); a 404 handler if none. */
+  routeFor(method: string, path: string): Handler {
+    const r = this.pick(method, path);
+    return r ? r.handler : () => ({ status: 404, headers: { 'Content-Type': 'text/plain' }, body: 'no route' });
+  }
+
   /** Requests with this method whose path matches (string = exact path, RegExp = test). */
   count(method: string, path: string | RegExp): number {
     return this.requests.filter(r => r.method === method && (typeof path === 'string' ? r.path === path : path.test(r.path))).length;

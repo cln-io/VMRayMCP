@@ -1,0 +1,6 @@
+{
+  "//": "The browser test (Playwright): the repo's settings plus the DOM types its page.evaluate callbacks use. Kept apart so src/ never sees DOM globals.",
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "lib": ["ES2024", "DOM"], "rootDir": ".." },
+  "include": ["./**/*", "../playwright.config.ts", "../tests/helpers/**/*"]
+}
