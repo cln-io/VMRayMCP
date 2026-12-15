@@ -16,11 +16,9 @@ import { withContent } from '../../mcp/reply.js';
 import { analysisWebUrl } from '../../vmray/types.js';
 import { loadScreenshotArchive, readFrame, type ScreenshotArchive } from '../shared/screenshots.js';
 
-/** Ceiling of all image bytes (before base64) in one reply, whatever the per-image settings multiply to. */
-export const IMAGE_REPLY_CEILING_BYTES = 6 * 1024 * 1024;
-
+/** All image bytes (before base64) of one reply: images × bytes per image, never above VMRAY_MCP_MAX_IMAGE_REPLY_BYTES. */
 export function imageReplyBudget(f: Config['features']): number {
-  return Math.min(f.maxImagesPerReply * f.maxImageBytes, IMAGE_REPLY_CEILING_BYTES);
+  return Math.min(f.maxImagesPerReply * f.maxImageBytes, f.maxImageReplyBytes);
 }
 
 interface Returned { index: number; name: string; mime_type: string; bytes: number; sha256: string; taken_at: string | null; content_position: number }

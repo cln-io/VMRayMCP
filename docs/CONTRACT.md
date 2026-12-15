@@ -252,6 +252,7 @@ Generated from `src/env-vars.ts` (the only list; `src/config.ts` reads exactly t
 | `VMRAY_MCP_MAX_SUBMIT_FILE_BYTES` | `4194304` | largest file a caller may submit (base64-decoded) |
 | `VMRAY_MCP_MAX_IMAGES` | `5` | images per reply |
 | `VMRAY_MCP_MAX_IMAGE_BYTES` | `2097152` | bytes per image |
+| `VMRAY_MCP_MAX_IMAGE_REPLY_BYTES` | `6291456` | all image bytes of one reply together (before base64; 64 KiB to 32 MiB) |
 | `VMRAY_MCP_MAX_ARCHIVE_BYTES` | `67108864` | bytes of one archive download |
 | `VMRAY_MCP_MAX_ARCHIVE_ENTRIES` | `2000` | entries read from one archive |
 | `VMRAY_MCP_MAX_REPORT_BYTES` | `33554432` | bytes of one report download |

@@ -49,6 +49,7 @@ export const ENV_VARS: readonly EnvVar[] = [
   { name: 'VMRAY_MCP_MAX_SUBMIT_FILE_BYTES', default: '4194304', meaning: 'largest file a caller may submit (base64-decoded)' },
   { name: 'VMRAY_MCP_MAX_IMAGES', default: '5', meaning: 'images per reply' },
   { name: 'VMRAY_MCP_MAX_IMAGE_BYTES', default: '2097152', meaning: 'bytes per image' },
+  { name: 'VMRAY_MCP_MAX_IMAGE_REPLY_BYTES', default: '6291456', meaning: 'all image bytes of one reply together (before base64; 64 KiB to 32 MiB)' },
   { name: 'VMRAY_MCP_MAX_ARCHIVE_BYTES', default: '67108864', meaning: 'bytes of one archive download' },
   { name: 'VMRAY_MCP_MAX_ARCHIVE_ENTRIES', default: '2000', meaning: 'entries read from one archive' },
   { name: 'VMRAY_MCP_MAX_REPORT_BYTES', default: '33554432', meaning: 'bytes of one report download' },

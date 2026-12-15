@@ -91,6 +91,8 @@ export interface FeatureConfig {
   /** Media tools: images per reply, bytes per image, archive download cap, PDF report cap. */
   maxImagesPerReply: number;
   maxImageBytes: number;
+  /** Ceiling of all image bytes (before base64) in one reply, whatever images × bytes-per-image multiply to. */
+  maxImageReplyBytes: number;
   maxArchiveBytes: number;
   maxArchiveEntries: number;
   maxReportBytes: number;
@@ -283,6 +285,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxSubmitFileBytes: intSetting(env, 'VMRAY_MCP_MAX_SUBMIT_FILE_BYTES', 4 * MiB, 1, 64 * MiB, errors),
     maxImagesPerReply: intSetting(env, 'VMRAY_MCP_MAX_IMAGES', 5, 0, 20, errors),
     maxImageBytes: intSetting(env, 'VMRAY_MCP_MAX_IMAGE_BYTES', 2 * MiB, 16 * 1024, 16 * MiB, errors),
+    maxImageReplyBytes: intSetting(env, 'VMRAY_MCP_MAX_IMAGE_REPLY_BYTES', 6 * MiB, 64 * 1024, 32 * MiB, errors),
     maxArchiveBytes: intSetting(env, 'VMRAY_MCP_MAX_ARCHIVE_BYTES', 64 * MiB, MiB, 512 * MiB, errors),
     maxArchiveEntries: intSetting(env, 'VMRAY_MCP_MAX_ARCHIVE_ENTRIES', 2_000, 10, 100_000, errors),
     maxReportBytes: intSetting(env, 'VMRAY_MCP_MAX_REPORT_BYTES', 32 * MiB, MiB, 512 * MiB, errors),

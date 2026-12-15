@@ -178,6 +178,19 @@ describe('get_analysis_screenshots', () => {
     } finally { await b.close(); }
   });
 
+  it('takes the image reply ceiling from VMRAY_MCP_MAX_IMAGE_REPLY_BYTES', async () => {
+    const mib = 1024 * 1024;
+    const b = await startHarness({ VMRAY_MCP_MAX_IMAGES: '3', VMRAY_MCP_MAX_IMAGE_BYTES: String(4 * mib), VMRAY_MCP_MAX_IMAGE_REPLY_BYTES: String(2 * mib) });
+    try {
+      installMediaRoutes(b.fake);
+      const frames = [randomPng(1.5 * mib), randomPng(1.5 * mib)];
+      b.fake.route('GET', '/rest/analysis/:id/archive', () => zipReply(buildZip(frames.map((data, i) => ({ name: `screenshots/${i}.png`, data, method: 0 })))));
+      const r = await b.callTool(await b.token(), 'get_analysis_screenshots', { analysis_id: A, limit: 3 });
+      expect(r.json.returned).toBe(1);
+      expect(r.json).toMatchObject({ truncated: true, budget: { image_bytes_limit: 2 * mib } });
+    } finally { await b.close(); }
+  });
+
   it('answers unsupported when the server is configured for no images', async () => {
     const z = await startHarness({ VMRAY_MCP_MAX_IMAGES: '0' });
     try {
