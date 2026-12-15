@@ -51,6 +51,8 @@ export interface Sample {
   created: string | null;
   child_sample_ids: number[];
   child_relations: ChildRelation[];
+  /** Samples this one was extracted from (`sample_parent_sample_ids`; empty when VMRay does not send it). */
+  parent_sample_ids: number[];
   threat_names: string[];
   classifications: string[];
   verdict_reason: string | null;
@@ -98,6 +100,7 @@ export function normalizeSample(raw: unknown, baseUrl: string): Sample | null {
     created: vmrayTimeIso(r.sample_created),
     child_sample_ids: intList(r.sample_child_sample_ids),
     child_relations: relations,
+    parent_sample_ids: intList(r.sample_parent_sample_ids),
     threat_names: strList(r.sample_threat_names),
     classifications: strList(r.sample_classifications),
     verdict_reason: str(r.sample_verdict_reason_description),
