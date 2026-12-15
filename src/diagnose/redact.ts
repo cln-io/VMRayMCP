@@ -95,3 +95,40 @@ export function scrubDeep<T>(value: T, opts: ScrubOptions = {}): T {
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"'`]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c] as string));
 }
+
+/**
+ * Key names whose string values can carry what never appears (a sample URL or filename, a path, a comment, a tag, a
+ * mail address, a user or host name): their values are replaced by `<redacted N chars>`, whatever they look like.
+ * Fail closed: a harmless field that matches is hidden too.
+ */
+export const SENSITIVE_VALUE_KEY = /url|uri|file|name|path|comment|tag|mail|user|host|domain|ip|addr|password|secret|token|key|cmd|command|subject|sender|recipient|title|registry|mutex|process|arg|note|desc|string|value|text|content/i;
+
+/**
+ * A copy of a VMRay JSON value fit for an operator's screen (`cache show --body`, `vmray get --values`): numbers,
+ * booleans and null pass; a string under a SENSITIVE_VALUE_KEY name (or inside an array under one) becomes
+ * `<redacted N chars>`; every other string passes scrubText with URLs replaced (`urls: true`) and is cut to 200
+ * characters. Key names pass when name-shaped, else `<key>`.
+ */
+export function redactValues(value: unknown, opts: ScrubOptions = {}): unknown {
+  const walk = (v: unknown, hidden: boolean): unknown => {
+    if (typeof v === 'string') {
+      if (hidden) return `<redacted ${v.length} chars>`;
+      const s = scrubText(v, { ...opts, urls: true });
+      return s.length > 200 ? `${s.slice(0, 199)}…` : s;
+    }
+    if (Array.isArray(v)) return v.map(x => walk(x, hidden));
+    if (v && typeof v === 'object') {
+      return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [/^[A-Za-z0-9_.-]{1,80}$/.test(k) ? k : '<key>', walk(x, hidden || SENSITIVE_VALUE_KEY.test(k))]));
+    }
+    return v;
+  };
+  return walk(value, false);
+}
+
+/** JSON text of `value`, cut to `max` bytes (UTF-8) with a closing note naming the full size. */
+export function cappedJson(value: unknown, max: number): { text: string; bytes: number; cut: boolean } {
+  const text = JSON.stringify(value, null, 2) ?? 'null';
+  const total = Buffer.byteLength(text, 'utf8');
+  if (total <= max) return { text, bytes: total, cut: false };
+  return { text: `${Buffer.from(text, 'utf8').subarray(0, max).toString('utf8').replace(/�$/, '')}\n… (cut at ${max} of ${total} bytes)`, bytes: total, cut: true };
+}

@@ -343,6 +343,20 @@ export function logToStderr(): LogSink {
   return setLogSink(rec => { process.stderr.write(`${JSON.stringify(rec)}\n`); });
 }
 
+/**
+ * The live check's world: the server's own configuration with an IN-MEMORY store (the server's DB is never touched)
+ * and the read groups only. Shared by `npm run live-check` and the CLI's `live-check` / `cache probe`.
+ */
+export function readOnlyDeps(base: Config): ServerDeps & { close: () => Promise<void> } {
+  const config = readOnlyConfig({ ...base, cache: { ...base.cache, dbPath: ':memory:' } });
+  const store = openStore(config.cache);
+  const client = new VmrayClient(config.vmray);
+  const submitHold = new SubmitHold({ baseMs: config.features.quotaHoldBaseMs, maxMs: config.features.quotaMaxHoldMs, rateLimitMs: config.features.rateLimitHoldMs });
+  return { config, client, store, submitHold, close: async () => { await client.close(); store.close(); } };
+}
+
+export const liveCheckOk = (items: LiveItem[]): boolean => items.every(i => i.outcome !== 'error' && i.outcome !== 'differs');
+
 /** `npm run live-check`: the server's own configuration, an in-memory store, the read groups only. */
 async function main(): Promise<void> {
   logToStderr();
@@ -351,18 +365,14 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify({ ok: false, config_errors: base.errors }, null, 2)}\n`);
     process.exit(2);
   }
-  const config = readOnlyConfig({ ...base, cache: { ...base.cache, dbPath: ':memory:' } });
-  const store = openStore(config.cache);
-  const client = new VmrayClient(config.vmray);
-  const submitHold = new SubmitHold({ baseMs: config.features.quotaHoldBaseMs, maxMs: config.features.quotaMaxHoldMs, rateLimitMs: config.features.rateLimitHoldMs });
+  const deps = readOnlyDeps(base);
   try {
-    const items = await runLiveCheck({ config, client, store, submitHold });
-    const ok = items.every(i => i.outcome !== 'error' && i.outcome !== 'differs');
+    const items = await runLiveCheck(deps);
+    const ok = liveCheckOk(items);
     process.stdout.write(`${JSON.stringify({ ok, see: 'docs/LIVE-CHECKS.md (item id -> what to adjust)', tools_available: ALL_TOOLS.filter(t => TOOL_GROUPS[t.group].kind === 'read').length, items }, null, 2)}\n`);
     process.exitCode = ok ? 0 : 1;
   } finally {
-    await client.close();
-    store.close();
+    await deps.close();
   }
 }
 

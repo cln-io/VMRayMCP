@@ -7,15 +7,12 @@
  *     the submission hold.
  * Tokens are never taken from argv except `token explain <jwt>` (which accepts `-` for stdin) and are never printed.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
-import type { JWTVerifyGetKey } from 'jose';
+import { readFileSync } from 'node:fs';
 import { openStore } from '../cache/index.js';
-import type { Db } from '../cache/db.js';
-import { readConfig, type Config } from '../config.js';
+import { readConfig } from '../config.js';
 import { activityData, recentAudit } from '../diagnose/activity.js';
 import { checkConfig, envTable } from '../diagnose/config-check.js';
-import { EventStore, EVENT_TYPES, type DiagEvent, type EventQuery, type EventType } from '../diagnose/events.js';
+import { EVENT_TYPES, type DiagEvent, type EventQuery, type EventType } from '../diagnose/events.js';
 import { scrubText } from '../diagnose/redact.js';
 import { buildReport, reportSecrets } from '../diagnose/report.js';
 import { runDiagnosis, type DiagnosisResult } from '../diagnose/run.js';
@@ -24,118 +21,54 @@ import { worst, type Finding } from '../diagnose/types.js';
 import { checkVmray } from '../diagnose/vmray-check.js';
 import { TOOL_GROUPS } from '../groups.js';
 import { createTokenVerifier, type Caller } from '../mcp/auth.js';
-import type { AnyTool } from '../mcp/registry.js';
 import { readSecret } from '../secrets.js';
 import { VmrayClient } from '../vmray/client.js';
 import { findings, line, newOut, paint, plain, table, type Out } from './output.js';
 import { httpCall, inProcessCall, RpcError } from './rpc.js';
+import { INSPECT_COMMANDS, nearest, suggest } from './inspect.js';
+import { emit, flag, has, openLocal, parseArgs, RemoteError, since, UsageError, type Args, type CliIo, type Handler } from './common.js';
 
-export interface CliIo {
-  env: NodeJS.ProcessEnv;
-  write: (text: string) => void;
-  readStdin: () => Promise<string>;
-  color: boolean;
-  fetch?: typeof fetch;
-  /** Test seams. */
-  keys?: JWTVerifyGetKey;
-  tools?: readonly AnyTool[];
-  now?: () => number;
-  /** Stops `logs --follow`. */
-  signal?: AbortSignal;
-  followIntervalMs?: number;
-}
+export { openReadOnly, parseArgs, type CliIo } from './common.js';
 
 export const USAGE = `vmray-mcp diagnose: troubleshooting from a shell
 
-usage: npm run diagnose -- <command> [options]      (or: vmray-mcp-diagnose / node dist/cli/index.js)
+usage: node dist/cli/index.js <command> [options]     (or: npm run diagnose -- / vmray-mcp-diagnose)
 
-commands
-  doctor [--quick]           every check; exit 1 on an error (--quick: no network)
-  config                     configuration findings and the environment table (names and states only)
-  vmray ping                 DNS / TLS / reach / API key / version / latency (read-only, one call)
-  vmray quota                license and API-key quota pools, and the submission hold (remote only)
-  token explain <jwt|->      how this server judges an access token (- reads stdin; never echoed)
-  logs                       log lines / events: --level --component --tool --caller --outcome --request --since --q --limit --follow
-  calls                      tool calls with per-tool statistics (--tool --caller --outcome --since --limit)
-  audit                      recent audit rows (submit / manage / audited groups)
-  report                     the paste-safe report (redacted; for chats and tickets)
-  mcp list                   the tools a caller gets (--token-file)
-  mcp call <tool> [json]     calls ONE read tool as the caller of --token-file; other kinds need --allow-mutating
+health
+  doctor [--quick]             every check; exit 1 on an error (--quick: no network)
+  config [--all]               configuration findings and the environment table (names and states only)
+  token explain <jwt|->        how this server judges an access token (- reads stdin; never echoed)
+  live-check [--only L3,L8]    the read-only live check, one line per item (--full: every fact)
+  version                      build version, git sha, build date, Node, tool groups
+store & cache                  (local DB, opened read-only)
+  store                        DB file and sizes, journal mode, schema, indexes, rows per table, free disk
+  cache stats                  objects per type, ages, TTL, hit share 1 h / 24 h, cache vs live latency per tool
+  cache list                   cached objects (--type --limit --since)
+  cache show <type> <id>       one object: metadata and key names (--body: the stored JSON, redacted)
+  cache probe <tool> <json>    ONE read tool twice: live, then cached; latency of each, or why not cached
+activity
+  logs                         log lines / events (--level --component --tool --caller --outcome --request
+                               --since --q --limit --follow)
+  calls                        tool calls with per-tool statistics (--tool --caller --outcome --since --limit)
+  audit                        recent audit rows (submit / manage / audited groups)
+  history                      lookup / submit history (--limit --since --action --type)
+  report                       the paste-safe report (redacted; for chats and tickets)
+vmray
+  vmray ping                   DNS / TLS / reach / API key / version / latency (read-only, one call)
+  vmray quota                  license and API-key quota pools, and the submission hold (remote only)
+  vmray get <path>             ONE read-only GET under /rest/: status and shape (--query k=v, --values)
+mcp
+  mcp list                     the tools a caller gets (--token-file)
+  mcp call <tool> [json]       calls ONE read tool as the caller of --token-file; other kinds need --allow-mutating
 
 options
-  --json                     machine-readable output (every command)
-  --url <base>               use a running server's /diagnose API (token: --token-file or VMRAY_MCP_DIAGNOSE_TOKEN);
-                             for mcp: the server whose /mcp to call
-  --token-file <path|->      the bearer token (diagnose token for --url, MCP access token for mcp)
-  --no-verify                token explain: skip the signature check against the JWKS
+  --json                       machine-readable output (every command)
+  --url <base>                 use a running server's /diagnose API (doctor config logs calls audit report vmray
+                               ping|quota), the diagnose token from --token-file or VMRAY_MCP_DIAGNOSE_TOKEN;
+                               for mcp: the server whose /mcp to call
+  --token-file <path|->        the bearer token (diagnose token for --url, MCP access token for mcp)
+  --no-verify                  token explain: skip the signature check against the JWKS
 `;
-
-interface Args { cmd: string[]; flags: Map<string, string | true> }
-
-const VALUE_FLAGS = new Set(['level', 'component', 'tool', 'caller', 'outcome', 'request', 'since', 'until', 'q', 'limit', 'url', 'token-file', 'type', 'code']);
-
-export function parseArgs(argv: string[]): Args {
-  const cmd: string[] = [];
-  const flags = new Map<string, string | true>();
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a.startsWith('--')) {
-      const eq = a.indexOf('=');
-      const name = eq > 0 ? a.slice(2, eq) : a.slice(2);
-      if (eq > 0) flags.set(name, a.slice(eq + 1));
-      else if (VALUE_FLAGS.has(name)) {
-        const v = argv[i + 1];
-        if (v === undefined) throw new UsageError(`--${name} needs a value`);
-        flags.set(name, v);
-        i++;
-      } else flags.set(name, true);
-    } else cmd.push(a);
-  }
-  return { cmd, flags };
-}
-
-class UsageError extends Error {}
-
-const flag = (a: Args, n: string): string | undefined => { const v = a.flags.get(n); return typeof v === 'string' ? v : undefined; };
-const has = (a: Args, n: string): boolean => a.flags.has(n);
-
-function since(v: string | undefined, now: number): string | undefined {
-  if (!v) return undefined;
-  const m = /^(\d{1,5})([smhd])$/.exec(v);
-  if (m) return new Date(now - Number(m[1]) * { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 }[m[2] as 's' | 'm' | 'h' | 'd']).toISOString();
-  if (Number.isFinite(Date.parse(v))) return new Date(Date.parse(v)).toISOString();
-  throw new UsageError('--since takes 15m / 2h / 3d or an ISO time');
-}
-
-// ------------------------------------------------------------------ local sources
-
-interface Local { config: Config; db: Db | null; dbNote: string | null; events: EventStore; close: () => void }
-
-/** Opens the store file read-only (no migration, no prune); null with a reason when there is none to read. */
-export function openReadOnly(path: string): { db: Db | null; note: string | null } {
-  if (path === ':memory:') return { db: null, note: 'VMRAY_MCP_DB_PATH is :memory: (nothing persisted to read)' };
-  if (!existsSync(path)) return { db: null, note: 'the database file does not exist yet (the server never started here?)' };
-  try {
-    const db = new DatabaseSync(path, { readOnly: true });
-    db.exec('PRAGMA busy_timeout = 3000');
-    return { db, note: null };
-  } catch (e) {
-    return { db: null, note: `the database file cannot be opened read-only (${(e as { code?: string }).code ?? (e instanceof Error ? e.name : 'error')})` };
-  }
-}
-
-function hasEventsTable(db: Db | null): boolean {
-  if (!db) return false;
-  try { return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'diag_events'").get(); } catch { return false; }
-}
-
-function openLocal(io: CliIo): Local {
-  const config = readConfig(io.env);
-  const { db, note } = openReadOnly(config.cache.dbPath);
-  const withEvents = hasEventsTable(db);
-  const events = new EventStore(withEvents ? db : null, { maxRows: withEvents ? config.diagnose.eventsMaxRows : 0, retentionDays: config.diagnose.eventsRetentionDays, ...(io.now ? { now: io.now } : {}) });
-  return { config, db, dbNote: note ?? (db && !withEvents ? 'the database has no events table yet (older schema; start the new server once)' : null), events, close: () => { if (db?.isOpen) db.close(); } };
-}
 
 // ------------------------------------------------------------------ remote
 
@@ -169,8 +102,6 @@ async function remote(a: Args, io: CliIo, path: string): Promise<{ status: numbe
   if ((res.headers.get('content-type') ?? '').includes('json')) body = JSON.parse(text);
   return { status: res.status, body, text };
 }
-
-class RemoteError extends Error {}
 
 // ------------------------------------------------------------------ printing
 
@@ -231,14 +162,6 @@ const sleep = (ms: number, signal?: AbortSignal): Promise<void> => new Promise(r
 
 // ------------------------------------------------------------------ commands
 
-type Handler = (a: Args, io: CliIo, o: Out, json: boolean) => Promise<number>;
-
-const emit = (io: CliIo, o: Out, json: boolean, data: unknown): void => {
-  if (json) io.write(`${JSON.stringify(data, null, 2)}\n`);
-  else if (o.lines.length) io.write(`${o.lines.join('\n')}\n`);
-  o.lines = [];
-};
-
 const doctor: Handler = async (a, io, o, json) => {
   let r: DiagnosisResult;
   if (flag(a, 'url')) {
@@ -284,7 +207,8 @@ const QUOTA_IDS = /^vmray\.(quota_|submit_hold|reach$|not_configured|no_key)/;
 
 const vmray: Handler = async (a, io, o, json) => {
   const sub = a.cmd[1];
-  if (sub !== 'ping' && sub !== 'quota') throw new UsageError('vmray ping | vmray quota');
+  if (sub === 'get') return (await import('./live.js')).vmrayGet(a, io, o, json);
+  if (sub !== 'ping' && sub !== 'quota') throw new UsageError(`vmray ping | vmray quota | vmray get <path>${sub ? `\nunknown: vmray ${plain(sub)}${suggest(sub, ['ping', 'quota', 'get'])}${/^(post|put|delete|patch|head)$/i.test(sub) ? ' (GET only: nothing here changes VMRay)' : ''}` : ''}`);
   let fs: Finding[];
   if (flag(a, 'url')) {
     const r = (await remote(a, io, '/diagnose/api/summary?network=1')).body as DiagnosisResult;
@@ -477,7 +401,9 @@ const mcp: Handler = async (a, io, o, json) => {
   } finally { await close(); }
 };
 
-const COMMANDS: Record<string, Handler> = { doctor, config, vmray, token, logs, calls, audit, report, mcp };
+const liveCheck: Handler = async (a, io, o, json) => (await import('./live.js')).liveCheck(a, io, o, json);
+
+const COMMANDS: Record<string, Handler> = { doctor, config, vmray, token, logs, calls, audit, report, mcp, 'live-check': liveCheck, ...INSPECT_COMMANDS };
 
 /** Runs one command; returns the exit code (0 ok, 1 error finding / failure, 2 usage). */
 export async function runCli(argv: string[], io: CliIo): Promise<number> {
@@ -500,7 +426,12 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
   const name = a.cmd[0];
   if (!name || name === 'help' || has(a, 'help')) { io.write(USAGE); return name ? 0 : 2; }
   const h = COMMANDS[name];
-  if (!h) { io.write(`unknown command: ${plain(name)}\n\n${USAGE}`); return 2; }
+  if (!h) {
+    const near = nearest(name, Object.keys(COMMANDS));
+    // short on purpose: the hint must stay on a screenshot of a remote console
+    io.write(`unknown command: ${plain(name)}\n${near ? `did you mean: ${near}${a.cmd.length > 1 ? ` ${a.cmd.slice(1).map(plain).join(' ')}` : ''}\n` : ''}\`help\` lists every command\n`);
+    return 2;
+  }
   try {
     return await h(a, io, o, json);
   } catch (e) {

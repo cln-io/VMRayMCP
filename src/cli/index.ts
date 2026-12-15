@@ -7,7 +7,8 @@
 import { setLogSink } from '../log.js';
 import { runCli } from './commands.js';
 
-setLogSink(rec => { if (rec.level === 'error' || (process.env.LOG_LEVEL ?? '').trim().toLowerCase() === 'debug') process.stderr.write(`${JSON.stringify(rec)}\n`); });
+// errors, and the audit lines of what an operator ran here (vmray get, cache probe's tool calls), go to stderr
+setLogSink(rec => { if (rec.level === 'error' || rec.ch === 'audit' || (process.env.LOG_LEVEL ?? '').trim().toLowerCase() === 'debug') process.stderr.write(`${JSON.stringify(rec)}\n`); });
 
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = [];
