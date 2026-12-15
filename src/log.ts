@@ -96,7 +96,10 @@ export const log = {
 
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]+/g;
-const BEARER = /\b(bearer|api_key)\s+[A-Za-z0-9._~+/=-]+/gi;
+/** A credential after `Bearer` / `api_key`: 20+ credential characters, or 8+ with a digit. Plain words stay: the fixed
+ * texts "no bearer token" (whose wording the refusal classifier reads) and "api_key pool" are not credentials. */
+export const CREDENTIAL_AFTER = '(?:[A-Za-z0-9._~+/=-]{20,}|(?=[A-Za-z0-9._~+/=-]*\\d)[A-Za-z0-9._~+/=-]{8,})';
+const BEARER = new RegExp(`\\b(bearer|api_key)\\s+${CREDENTIAL_AFTER}`, 'gi');
 
 /** One printable token of at most `max` characters; credentials after `Bearer` / `api_key` are masked. */
 export function safe(value: unknown, max = 200): string {

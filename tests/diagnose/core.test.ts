@@ -16,7 +16,8 @@ import type { Finding } from '../../src/diagnose/types.js';
 import { explainToken } from '../../src/diagnose/token-explain.js';
 import { checkVmray } from '../../src/diagnose/vmray-check.js';
 import { openDb } from '../../src/cache/db.js';
-import { log, type LogRecord } from '../../src/log.js';
+import { log, safe, type LogRecord } from '../../src/log.js';
+import { scrubText } from '../../src/diagnose/redact.js';
 import { VmrayClient } from '../../src/vmray/client.js';
 import { startHarness, testEnv, type Harness } from '../helpers/app.js';
 import { ok, REPLIES } from '../helpers/fake-vmray.js';
@@ -190,6 +191,21 @@ describe('token explainer', () => {
   });
 });
 
+describe('masking keeps prose, removes credentials', () => {
+  test.each([
+    ['no bearer token', 'no bearer token'],
+    ['VMRay quota refusal (api_key pool)', 'VMRay quota refusal (api_key pool)'],
+    ['Authorization: Bearer abcdefghijklmnopqrstuvwxyz0', 'Authorization: Bearer ***'],
+    ['api_key 0123abcd', 'api_key ***'],
+  ])('log: %s', (text, want) => { expect(safe(text)).toBe(want); });
+  test.each([
+    ['the token audience is not MCP_AUDIENCE', 'the token audience is not MCP_AUDIENCE'],
+    ['fails one token refresh after connecting', 'fails one token refresh after connecting'],
+    ['token=3f9a0b1c2d4e', 'token=<redacted>'],
+    ['Bearer abcdefghijklmnopqrstuvwxyz', 'Bearer <redacted>'],
+  ])('page: %s', (text, want) => { expect(scrubText(text)).toBe(want); });
+});
+
 describe('refusal codes', () => {
   test.each([
     ['no bearer token', 'no_token'],
@@ -265,6 +281,18 @@ describe('capture and the request id', () => {
       // a second call is served from the cache
       await h.callTool(t, 'get_sample', { sample_id: 1101 });
       expect(events.query({ type: 'tool_call', tool: 'get_sample' })[0].source).toBe('cache');
+    } finally { await h.close(); }
+  });
+
+  test('a request without a token is counted as no_token (the log mask keeps the fixed reason text)', async () => {
+    // Found by the browser test: the log mask turned "no bearer token" into "no bearer ***", so every missing-token
+    // refusal was counted as `other`
+    const h = await startHarness();
+    try {
+      await request(h.url).post('/mcp').set('Host', HOST).set('Content-Type', 'application/json').send('{}');
+      const events = new EventStore(h.store.db, { maxRows: 1000, retentionDays: 14 });
+      const ref = events.query({ type: 'auth_refusal' })[0];
+      expect(ref).toMatchObject({ code: 'no_token', msg: 'no bearer token' });
     } finally { await h.close(); }
   });
 

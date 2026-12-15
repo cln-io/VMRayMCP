@@ -11,6 +11,7 @@
  */
 import crypto from 'node:crypto';
 import net from 'node:net';
+import { CREDENTIAL_AFTER } from '../log.js';
 
 export type HostClass = 'loopback' | 'private-ip' | 'public-ip' | 'service-name' | 'internal-name' | 'dns-name';
 
@@ -57,7 +58,8 @@ export function describeUrl(raw: string): UrlView | null {
   return { scheme, host_class: cls, host_tag: tag, port, path_segments: segs, text: `${scheme}://<${cls}#${tag}>:${port}${segs ? ` /…(${segs} segment${segs === 1 ? '' : 's'})` : ' /'}` };
 }
 
-const BEARER = /\b(bearer|api_key|token)([\s:=]+)[A-Za-z0-9._~+/=-]{8,}/gi;
+// The same credential shape as the log rule: "the token audience" is text, "token=3f9a…" is not
+const BEARER = new RegExp(`\\b(bearer|api_key|token)([\\s:=]+)${CREDENTIAL_AFTER}`, 'gi');
 const JWT = /\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*/g;
 const URL_RE = /\b(https?):\/\/([^\s/"'<>?#:]+)(?::\d+)?[^\s"'<>]*/gi;
 
