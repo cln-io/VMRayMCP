@@ -27,5 +27,9 @@ Integrator: merge the five tool branches, apply the decided fixes, consistency p
   folded in here / docs/LIVE-CHECKS.md / docs/TOOLS-PLAN.md and deleted. (`feature/diagnose` worktree is not
   ours: left alone.)
 
-## In progress
-- CI: watch the main run, fix until green.
+- CI green on main (run 49551410584: npm ci, typecheck, lint, 454 tests, build; actions pinned by SHA).
+
+## Open (owner)
+- research/*.md (committed before the integration) names other projects and vendors' customers as sources;
+  src/, docs/ and README no longer do. Decide whether research/ stays in this repo.
+- docs/LIVE-CHECKS.md: run `npm run live-check` and M1-M7 on the first real deployment.
