@@ -1,9 +1,10 @@
 name: CI
 
+# Runs only on main and only when started by the repository owner: no pull_request trigger,
+# and every job checks the branch and the actor.
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -11,6 +12,7 @@ permissions:
 
 jobs:
   check:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -28,6 +30,7 @@ jobs:
       - run: npm run build
 
   e2e:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     # The /diagnose page in headless Chromium against the built server (e2e/diagnose.spec.ts, ~20 s + browser install)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -47,7 +50,7 @@ jobs:
   image:
     # Builds linux/amd64 and pushes ghcr.io/<owner>/vmraymcp :latest, :main and :sha-<short> to the GitHub Container
     # Registry, on main only, after both gates. Signs in with the run's own GITHUB_TOKEN: no repository secret needed.
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     needs: [check, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 20
