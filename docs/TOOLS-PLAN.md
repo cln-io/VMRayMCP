@@ -39,7 +39,7 @@ take `fresh: true` and say `source` / `fetched_at`.
 | `get_analysis` | read | `GET /rest/analysis/{id}` | V | cached only when finished: its job status, or (no status, VMRay 2026.4.0) a finished parent submission + a result field |
 | `get_jobs` | read | `GET /rest/job/{id}`, `/rest/job/sample/{id}`, `/rest/job/submission/{id}` | V | "No such element" = nothing running, not an error; never cached |
 | `get_sample_vtis` | read | `GET /rest/sample/{id}/vtis` (fallback `/threat_indicators`), `GET /rest/analysis/{id}/vtis` (404 for an existing analysis → the sample's `/vtis` rows naming it, remembered per process; `vti_source`) | O / V | paged locally |
-| `get_sample_iocs` | read | `GET /rest/sample/{id}/iocs[?all_artifacts=true]` | O / V | paged per category, verdict filter applied locally |
+| `get_sample_iocs` | read | `GET /rest/sample/{id}/iocs[?all_artifacts=true]` | O / V | categories under `data.iocs` (V, from stored production replies; the legacy flat shape is still read, `reply_shape`); `ioc` is a boolean flag, the value comes from `url` / `domain` / an IP field / `hashes[0].sha256_hash`; URL rows carry methods, content types, referrers, original URLs, sources, categories (capped); paged per category, verdict filter applied locally; `all_artifacts` shape UNVERIFIED (L14) |
 | `get_sample_mitre` | read | `GET /rest/sample/{id}/mitre_attack` | O | |
 | `get_reputation` | read | `GET /rest/reputation_lookup/submission/{id}`, `/sample/{id}` | V (submission) / T (sample) | never cached |
 | `get_analysis_summary` | read | `GET /rest/analysis/{id}/archive/logs/summary_v2.json` (fallback `logs/summary.json`) | V | THE tool for the summary file: a bounded digest by section; the digest is cached when the analysis finished |
