@@ -51,6 +51,15 @@ describe('live check', () => {
     // L3 says which cursor spelling worked; L14 carries the raw shape of /vtis and /mitre_attack (names, no values)
     expect(items.find(i => i.id === 'L3')?.facts.cursor_form).toBe('last_id');
     expect(items.find(i => i.id === 'L14')?.facts.raw_vtis).toMatchObject({ status: 200, shape: 'array' });
+    // L14 /iocs: names and counts of the nested reply, with and without all_artifacts; never a value
+    const l14 = items.find(i => i.id === 'L14')!;
+    expect(l14.facts).toMatchObject({
+      iocs: 3, iocs_reply_shape: 'nested',
+      raw_iocs: { status: 200, shape: 'object', keys: ['iocs', 'status'], reader_shape: 'nested', iocs_keys: ['domains', 'urls', 'emails'], counts: { domains: 1, emails: 1, urls: 1 }, first_url_ioc_flag: 'boolean' },
+      raw_iocs_all_artifacts: { reader_shape: 'nested', counts: { domains: 1, emails: 1, urls: 2 } },
+    });
+    expect((l14.facts.raw_iocs as { first_url_row_keys: string[] }).first_url_row_keys).toEqual(expect.arrayContaining(['methods', 'content_types', 'referrers', 'original_urls', 'sources', 'categories', 'type', 'url', 'ioc']));
+    expect(JSON.stringify(l14.facts)).not.toMatch(/example\.test|Web Engine|text\/html/);
     // L15: the fake honours _last_id but not _min_id or _order=desc, and the probe tells them apart
     const l15 = items.find(i => i.id === 'L15')!;
     expect(l15.outcome).toBe('as_built');

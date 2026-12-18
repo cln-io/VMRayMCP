@@ -53,6 +53,25 @@ export type Handler = (req: FakeRequest) => FakeReply | Promise<FakeReply>;
 export const ok = (data: unknown, extra: Record<string, unknown> = {}): FakeReply => ({ body: { result: 'ok', data, ...extra } });
 export const vmrayError = (status: number, msg: string): FakeReply => ({ status, body: { result: 'error', error_msg: msg } });
 
+/**
+ * An /iocs reply. `nested` (default) = the REAL shape (verified from stored production data):
+ * `data: { iocs: { <category>: [rows] }, status }`; `flat` = the legacy/documented shape, categories at the top.
+ */
+export const iocsReply = (categories: Record<string, unknown[]>, shape: 'nested' | 'flat' = 'nested'): FakeReply =>
+  ok(shape === 'nested' ? { iocs: categories, status: 'ok' } : categories);
+
+/** A URL IOC row with every key VMRay 2026.4.0 sends (values synthetic; `ioc` is VMRay's boolean flag). */
+export function urlIocRow(url: string, over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    analysis_ids: [9101], categories: ['Contacted'], content_types: ['text/html'], countries: [], country_codes: [],
+    id: 11, ioc: true, ioc_type: 'url', ip_addresses: ['192.0.2.10'], methods: ['GET'], numeric_severity: 4,
+    original_urls: [url], parent_files: [], parent_processes: [], parent_processes_ids: [], parent_processes_names: [],
+    referrers: ['https://ref.example.test/'], severity: 'malicious', sources: ['Web Engine', 'PCAP'], type: 'url_artifact',
+    url, user_agents: ['Mozilla/5.0'], verdict: 'malicious', verdict_reason_code: null, verdict_reason_description: null,
+    version: 1, ...over,
+  };
+}
+
 export const REPLIES = {
   html200: (): FakeReply => ({ status: 200, headers: { 'Content-Type': 'text/html' }, body: '<html><body>Please sign in</body></html>' }),
   proxyJson: (): FakeReply => ({ body: { status: 'ok' } }),
@@ -152,7 +171,15 @@ export class FakeVmray {
       if (id === 1201) return ok(sampleRecord(1201, { sample_filename: 'sample.url', sample_type: 'URL', sample_url: KNOWN_URL }));
       return REPLIES.notFoundEnvelope();
     });
-    d('GET', '/rest/sample/:id/iocs', () => ok({ domains: [{ id: 1, ioc: 'c2.example.test', verdict: 'malicious', severity: 'malicious', type: 'domain', analysis_ids: [9101] }] }));
+    // The real nested shape; all_artifacts adds a plain artifact (`ioc: false`) — that behaviour is UNVERIFIED live
+    d('GET', '/rest/sample/:id/iocs', req => iocsReply({
+      domains: [{ id: 1, ioc: true, domain: 'c2.example.test', verdict: 'malicious', severity: 'malicious', type: 'domain_artifact', ioc_type: 'domain', analysis_ids: [9101] }],
+      urls: [
+        urlIocRow('https://c2.example.test/gate.php'),
+        ...(req.query.get('all_artifacts') === 'true' ? [urlIocRow('https://cdn.example.test/lib.js', { id: 12, ioc: false, verdict: 'clean', severity: 'not_suspicious', categories: ['Extracted'], sources: ['Static Engine'] })] : []),
+      ],
+      emails: [{ id: 21, ioc: true, email: 'sender@example.test', verdict: 'suspicious', severity: 'suspicious', type: 'email_artifact', ioc_type: 'email', analysis_ids: [9101] }],
+    }));
     d('GET', '/rest/sample/:id/vtis', () => ok([{ id: 1, category: 'Network Connection', operation: 'Connects to remote host', score: 4, classifications: ['Downloader'], analysis_ids: [9101] }]));
     d('GET', '/rest/sample/:id/mitre_attack', () => ok([{ technique_id: 'T1566.001', technique_name: 'Spearphishing Attachment', tactic_id: 'TA0001', tactic_name: 'Initial Access', analysis_ids: [9101] }]));
     d('GET', '/rest/analysis/sample/:id', req => ok([{

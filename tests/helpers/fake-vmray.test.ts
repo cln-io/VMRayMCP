@@ -1,6 +1,7 @@
 /**
  * The fake VMRay itself: the most specific route wins whatever the registration order (the defaults for
- * /rest/sample/{id}/iocs|vtis|mitre_attack were once shadowed by /rest/sample/:type/:hash), and a plug survives
+ * /rest/sample/{id}/iocs|vtis|mitre_attack were once shadowed by /rest/sample/:type/:hash), /iocs answers in the real
+ * nested shape (`data.iocs.<category>`), and a plug survives
  * reset() while test overrides do not.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
@@ -18,7 +19,10 @@ beforeEach(() => { fake.unplug('t'); fake.reset(); });
 
 describe('FakeVmray routing', () => {
   it('reaches the default sample sub-resources although /rest/sample/:type/:hash also matches them', async () => {
-    expect(JSON.stringify(await get('/rest/sample/1101/iocs'))).toContain('c2.example.test');
+    const iocs = await get('/rest/sample/1101/iocs') as { data: { iocs: Record<string, unknown[]>; status: string } };
+    expect(Object.keys(iocs.data).sort()).toEqual(['iocs', 'status']);
+    expect(Object.keys(iocs.data.iocs).sort()).toEqual(['domains', 'emails', 'urls']);
+    expect(JSON.stringify(iocs)).toContain('c2.example.test');
     expect(JSON.stringify(await get('/rest/sample/1101/vtis'))).toContain('Network Connection');
     expect(JSON.stringify(await get('/rest/sample/1101/mitre_attack'))).toContain('T1566.001');
   });

@@ -35,6 +35,7 @@ import { vmrayTimeIso } from '../../vmray/classify.js';
 import type { VmrayReply } from '../../vmray/client.js';
 import { VmrayError } from '../../vmray/errors.js';
 import { getAnalysis } from '../../vmray/api/analysis-reads.js';
+import { iocValue } from '../../vmray/api/samples.js';
 import { getSubmission } from '../../vmray/api/submissions.js';
 import {
   bool, foldVerdict, int, intList, normalizeAnalysis, normalizeSubmission, num, obj, str, strList,
@@ -345,7 +346,10 @@ export function normalizeMitre(raw: unknown): Mitre | null {
 export interface Ioc {
   category: string;
   value: string | null;
+  /** VMRay's `ioc` flag (true = an indicator, false = a plain artifact, e.g. with all_artifacts); null when absent. */
+  is_ioc: boolean | null;
   type: string | null;
+  ioc_type?: string;
   verdict: Verdict;
   verdict_raw: string | null;
   severity: string | null;
@@ -353,18 +357,38 @@ export interface Ioc {
   threat_names: string[];
   sha256: string | null;
   analysis_ids: number[];
+  /** Request-graph fields of URL rows (VERIFIED names; each only when present). */
+  categories?: string[];
+  sources?: string[];
+  methods?: string[];
+  content_types?: string[];
+  referrers_count?: number;
+  referrers?: string[];
+  original_urls_count?: number;
+  original_urls?: string[];
 }
 
+/** Caps of the request-graph fields: values beside the indicator stay a few short strings. */
+const RG_LIST = 10;
+const RG_URLS = 3;
+const RG_URL_CHARS = 300;
+
+/**
+ * One IOC row, plain or nested shape alike (iocCategories() finds the rows). The value comes from iocValue(), never
+ * from the boolean `ioc` flag; URL rows also carry their request-graph fields (methods, content types, referrers,
+ * original URLs, sources, categories), each only when present and capped.
+ */
 export function normalizeIoc(raw: unknown, category: string): Ioc | null {
   const r = obj(raw);
   if (!r) return null;
   const hashes = Array.isArray(r.hashes) ? r.hashes.map(obj).filter((x): x is Record<string, unknown> => !!x) : [];
-  const value = cut(str(r.ioc) ?? str(r.value) ?? str(r.url) ?? str(r.domain) ?? str(r.ip_address) ?? str(r.filename), 500);
+  const value = cut(iocValue(r), 500);
   const sha256 = hashes.map(h => str(h.sha256_hash) ?? str(h.sha256)).find(Boolean) ?? null;
   if (!value && !sha256) return null;
-  return {
+  const out: Ioc = {
     category,
     value,
+    is_ioc: bool(r.ioc),
     type: str(r.type),
     verdict: foldVerdict(r.verdict),
     verdict_raw: str(r.verdict),
@@ -374,6 +398,16 @@ export function normalizeIoc(raw: unknown, category: string): Ioc | null {
     sha256,
     analysis_ids: intList(r.analysis_ids).slice(0, 50),
   };
+  const iocType = str(r.ioc_type);
+  if (iocType) out.ioc_type = iocType;
+  const list = (k: string): string[] => strList(r[k]).slice(0, RG_LIST).map(x => cut(x, 80) as string);
+  for (const k of ['categories', 'sources', 'methods', 'content_types'] as const) {
+    if (Array.isArray(r[k]) || typeof r[k] === 'string') { const v = list(k); if (v.length) out[k] = v; }
+  }
+  const urls = (k: string): string[] => strList(r[k]).slice(0, RG_URLS).map(x => cut(x, RG_URL_CHARS) as string);
+  if (Array.isArray(r.referrers)) { out.referrers_count = r.referrers.length; const v = urls('referrers'); if (v.length) out.referrers = v; }
+  if (Array.isArray(r.original_urls)) { out.original_urls_count = r.original_urls.length; const v = urls('original_urls'); if (v.length) out.original_urls = v; }
+  return out;
 }
 
 export interface SubmissionRow extends Submission {

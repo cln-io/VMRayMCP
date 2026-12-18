@@ -1,18 +1,77 @@
 import { describe, expect, it } from '@jest/globals';
 import { useAnalysesHarness, replyBytes, SMALL_BUDGET } from '../helpers/analyses-kit.js';
-import { REPLIES } from '../helpers/fake-vmray.js';
+import { iocsReply, REPLIES, urlIocRow } from '../helpers/fake-vmray.js';
 import { BIG_SAMPLE } from '../helpers/fake-vmray-analyses.js';
 
 const k = useAnalysesHarness();
 
 describe('get_sample_iocs', () => {
-  it('groups by category, counts by verdict, live then cached', async () => {
+  it('reads the real nested shape (data.iocs.<category>), groups by category, counts by verdict, live then cached', async () => {
     const first = await k.call('get_sample_iocs', { sample_id: 1101 });
     expect(first.isError).toBe(false);
-    expect(first.json).toMatchObject({ sample_id: 1101, total: 1, counts_by_verdict: { malicious: 1, suspicious: 0, unknown: 0, clean: 0 }, verdict_final: true, source: 'live' });
-    expect(first.json.categories.domains.items[0]).toMatchObject({ value: 'c2.example.test', verdict: 'malicious', category: 'domains' });
-    expect((await k.call('get_sample_iocs', { sample_id: 1101 })).json.source).toBe('cache');
+    expect(first.json).toMatchObject({
+      sample_id: 1101, total: 3, reply_shape: 'nested', counts_by_verdict: { malicious: 2, suspicious: 1, unknown: 0, clean: 0 },
+      counts_by_category: { domains: 1, emails: 1, urls: 1 }, verdict_final: true, source: 'live',
+    });
+    expect(first.json.categories.status).toBeUndefined();
+    expect(first.json.categories.domains.items[0]).toMatchObject({ value: 'c2.example.test', is_ioc: true, verdict: 'malicious', category: 'domains' });
+    expect(first.json.categories.emails.items[0]).toMatchObject({ value: 'sender@example.test', verdict: 'suspicious', category: 'emails' });
+    const cached = await k.call('get_sample_iocs', { sample_id: 1101 });
+    expect(cached.json).toMatchObject({ source: 'cache', total: 3, reply_shape: 'nested' });
+    expect(cached.json.categories.urls.items[0].value).toBe('https://c2.example.test/gate.php');
     expect(k.h.fake.count('GET', '/rest/sample/1101/iocs')).toBe(1);
+  });
+
+  it('never takes the boolean `ioc` flag as the value; URL rows carry their request-graph fields', async () => {
+    const r = await k.call('get_sample_iocs', { sample_id: 1101, category: 'urls' });
+    const u = r.json.categories.urls.items[0];
+    expect(u).toMatchObject({
+      value: 'https://c2.example.test/gate.php', is_ioc: true, type: 'url_artifact', ioc_type: 'url',
+      methods: ['GET'], content_types: ['text/html'], referrers_count: 1, referrers: ['https://ref.example.test/'],
+      original_urls_count: 1, original_urls: ['https://c2.example.test/gate.php'], sources: ['Web Engine', 'PCAP'], categories: ['Contacted'],
+    });
+    expect(JSON.stringify(r.json)).not.toMatch(/"value":(true|false)/);
+    // a row whose only candidate is the flag is dropped, never shown as "true"
+    k.h.fake.route('GET', '/rest/sample/:id/iocs', () => iocsReply({ urls: [{ id: 1, ioc: true, verdict: 'malicious' }] }));
+    const flagOnly = await k.call('get_sample_iocs', { sample_id: 1101, fresh: true });
+    expect(flagOnly.json.total).toBe(0);
+  });
+
+  it('caps the request-graph lists', async () => {
+    const many = Array.from({ length: 40 }, (_, i) => `https://r${i}.example.test/${'p'.repeat(600)}`);
+    k.h.fake.route('GET', '/rest/sample/:id/iocs', () => iocsReply({ urls: [urlIocRow('https://x.example.test/', { referrers: many, original_urls: many, methods: Array.from({ length: 30 }, (_, i) => `M${i}`) })] }));
+    const u = (await k.call('get_sample_iocs', { sample_id: 1101, fresh: true })).json.categories.urls.items[0];
+    expect(u.referrers_count).toBe(40);
+    expect(u.referrers).toHaveLength(3);
+    expect(u.referrers[0].length).toBeLessThanOrEqual(300);
+    expect(u.original_urls_count).toBe(40);
+    expect(u.original_urls).toHaveLength(3);
+    expect(u.methods).toHaveLength(10);
+  });
+
+  it('still reads the legacy flat shape with a string `ioc`', async () => {
+    k.h.fake.route('GET', '/rest/sample/:id/iocs', () => iocsReply({
+      domains: [{ id: 1, ioc: 'legacy.example.test', verdict: 'malicious', type: 'domain' }],
+      files: [{ id: 2, ioc: 'dropper.exe', type: 'file', verdict: 'suspicious', hashes: [{ sha256_hash: 'd'.repeat(64) }] }],
+    }, 'flat'));
+    const r = await k.call('get_sample_iocs', { sample_id: 1101, fresh: true });
+    expect(r.json).toMatchObject({ total: 2, reply_shape: 'flat', counts_by_category: { domains: 1, files: 1 } });
+    expect(r.json.categories.domains.items[0]).toMatchObject({ value: 'legacy.example.test', is_ioc: null });
+    expect(r.json.categories.files.items[0]).toMatchObject({ value: 'dropper.exe', sha256: 'd'.repeat(64) });
+  });
+
+  it('a real file row (boolean ioc, no name field) takes hashes[0].sha256_hash as its value', async () => {
+    k.h.fake.route('GET', '/rest/sample/:id/iocs', () => iocsReply({ files: [{ id: 3, ioc: true, type: 'file_artifact', verdict: 'malicious', hashes: [{ sha256_hash: 'e'.repeat(64) }] }] }));
+    const r = await k.call('get_sample_iocs', { sample_id: 1101, fresh: true });
+    expect(r.json.categories.files.items[0]).toMatchObject({ value: 'e'.repeat(64), sha256: 'e'.repeat(64), is_ioc: true });
+  });
+
+  it('all_artifacts goes through the same reader (nested shape, plain artifacts flagged is_ioc: false)', async () => {
+    const r = await k.call('get_sample_iocs', { sample_id: 1101, all_artifacts: true, category: 'urls' });
+    expect(r.json).toMatchObject({ reply_shape: 'nested', source: 'live', counts_by_category: { domains: 1, emails: 1, urls: 2 } });
+    const items = r.json.categories.urls.items;
+    expect(items.map((i: any) => i.is_ioc).sort()).toEqual([false, true]);
+    expect(items.find((i: any) => i.is_ioc === false)).toMatchObject({ value: 'https://cdn.example.test/lib.js', verdict: 'clean', categories: ['Extracted'], sources: ['Static Engine'] });
   });
 
   it('filters by verdict (n/a folds to unknown, never clean) while the counts cover everything', async () => {
