@@ -114,3 +114,16 @@ summary_vtis, the real web-archive member names (L13 ignored_shapes / total).
 - [x] overrides glob ^14.0.6, minimatch ^11.0.8 → npm audit 0. typecheck, lint, 600 tests, coverage run, build,
       docker image (node v26.15.0, `version` ok) green. e2e not run locally (1.66 browsers not installed).
 - [x] pushed 02c244b..9679b74; CI run 49670716922 green (check, e2e 10 passed, image pushed ghcr :latest :main :sha-9679b74); Dependabot alerts 1-5 fixed, 0 open.
+
+## Fix: /iocs reply shape (branch fix/ioc-shape, 2026-12-18; not pushed — owner reviews)
+Bug: `GET /rest/sample/{id}/iocs` answers `data: { iocs: { <category>: [...] }, status }` (verified from stored
+production data of another system; field names only), `ioc` is a BOOLEAN flag, the email category is `emails`.
+The tool read categories at the top of `data` and `str(r.ioc)` as the value → L14 `iocs: 0`.
+Plan: (1) `iocCategories()` reader (nested + flat) + `iocValue()` in samples.ts; tool + cache through it; request-graph
+fields per URL row; (2) fake VMRay answers nested by default, one legacy-flat case; tests; (3) live check L14
+raw_iocs facts; (4) research §1.7, TOOLS-PLAN, topic doc, LIVE-CHECKS.
+Status: DONE (two commits on fix/ioc-shape, not pushed). typecheck, lint (0), 605 tests, build green. Not run: smoke
+(Docker), e2e. The fake's shadowed-route problem was already fixed (specificity ranking), untouched.
+Decisions: the cache keeps storing the RAW reply, so entries stored before the fix read correctly through the new
+reader; `reply_shape` in the reply says which shape was read; a row whose only value candidate is the boolean flag
+is dropped. UNVERIFIED until the next run: non-URL value fields, all_artifacts shape (`ioc: false` rows), `status`.

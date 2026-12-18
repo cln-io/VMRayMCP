@@ -9,7 +9,7 @@
  *   submissions 5101 finished · 5102 running (sample 1102) · 5103 running with errors · list ids 6001..6045
  *   jobs      7001 inwork (submission 5102, sample 1102); any other job id = "No such element"
  */
-import { ok, REPLIES, submissionRecord, type FakeReply, type FakeRequest, type FakeVmray } from './fake-vmray.js';
+import { iocsReply, ok, urlIocRow, REPLIES, submissionRecord, type FakeReply, type FakeRequest, type FakeVmray } from './fake-vmray.js';
 
 export const BIG_SAMPLE = 1150;
 
@@ -149,9 +149,9 @@ export function installAnalysesRoutes(fake: FakeVmray): void {
 
     // A sample with many VTIs / IOCs / techniques for paging and budget tests
     r.route('GET', `/rest/sample/${BIG_SAMPLE}/vtis`, () => ok(Array.from({ length: 150 }, (_, i) => ({ id: i + 1, category: `Category ${i}`, operation: `Operation ${i} ${'x'.repeat(250)}`, score: (i % 5) + 1, analysis_ids: [9101] }))));
-    r.route('GET', `/rest/sample/${BIG_SAMPLE}/iocs`, () => ok({
-      domains: Array.from({ length: 60 }, (_, i) => ({ id: i, ioc: `d${i}.example.test`, verdict: i < 5 ? 'malicious' : i < 10 ? 'suspicious' : i < 15 ? 'n/a' : 'clean', type: 'domain' })),
-      urls: [{ id: 1, ioc: 'http://d0.example.test/x', verdict: 'malicious', type: 'url' }],
+    r.route('GET', `/rest/sample/${BIG_SAMPLE}/iocs`, () => iocsReply({
+      domains: Array.from({ length: 60 }, (_, i) => ({ id: i, ioc: true, domain: `d${i}.example.test`, verdict: i < 5 ? 'malicious' : i < 10 ? 'suspicious' : i < 15 ? 'n/a' : 'clean', type: 'domain_artifact' })),
+      urls: [urlIocRow('http://d0.example.test/x', { id: 1 })],
     }));
     r.route('GET', `/rest/sample/${BIG_SAMPLE}/mitre_attack`, () => ok(Array.from({ length: 70 }, (_, i) => ({ technique_id: `T${1000 + i}`, technique_name: `Technique ${i}`, tactic_id: `TA000${i % 3}`, tactic_name: ['Execution', 'Persistence', 'Discovery'][i % 3] }))));
   });

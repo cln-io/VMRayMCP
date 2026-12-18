@@ -24,7 +24,11 @@ verdicts often come from a child sample.
 - `get_sample_vtis { sample_id | analysis_id }`: behaviour findings, score 1-5 each (5 strongest), strongest first.
 - `get_sample_iocs { sample_id, verdicts?, category? }`: indicators by category. VMRay lists benign infrastructure
   too: filter `verdicts: ["malicious","suspicious"]` before calling anything an indicator of compromise.
-  `counts_by_verdict` always covers everything.
+  `counts_by_verdict` and `counts_by_category` always cover everything. Categories are VMRay's (`urls`, `domains`,
+  `ips`, `files`, `emails`, ...). `is_ioc` is VMRay's own flag (false = a plain artifact, mostly with
+  `all_artifacts: true`). URL rows also carry how the URL was seen: `methods`, `content_types`, `referrers_count`
+  (+ up to 3 `referrers`), `original_urls_count` (+ up to 3), `sources` (e.g. Web Engine, PCAP, QR Code) and
+  `categories` (e.g. Contacted, Extracted, Attempted To Contact).
 - `get_sample_mitre { sample_id }`: ATT&CK techniques with tactics.
 - `get_reputation { submission_id | sample_id }`: reputation-source lookups — not the sandbox verdict.
 

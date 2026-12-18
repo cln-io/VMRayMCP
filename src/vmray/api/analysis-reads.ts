@@ -8,7 +8,8 @@
  *    the rows whose `analysis_ids` name the analysis, and remembers per process (per VMRay base URL) that the route
  *    is absent (analysisVtisRoute / noteAnalysisVtisRoute, like the list capabilities in paging.ts);
  *  - GET /rest/sample/{id}/threat_indicators: the older spelling of /vtis (`data.threat_indicators`);
- *  - GET /rest/sample/{id}/iocs?all_artifacts=true: IOCs plus the non-IOC artifacts.
+ *  - GET /rest/sample/{id}/iocs?all_artifacts=true: IOCs plus the non-IOC artifacts (read through iocCategories() in
+ *    samples.ts like the plain reply; that this flag keeps the nested shape and adds `ioc: false` rows is UNVERIFIED).
  * (GET /rest/sample/{id}/iocs, /vtis, /mitre_attack themselves are in samples.ts.)
  */
 import { seg, type Vmray, type VmrayReply } from '../client.js';

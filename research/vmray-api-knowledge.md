@@ -176,19 +176,37 @@ Reply [observed + harness], trimmed:
 - If `sample_webif_url` is missing, BaitBox builds `<base>/user/sample/view?id=<sample_id>`.
 
 ### 1.7 `GET /rest/sample/{id}/iocs`
-Reply: `data` is an **object** keyed by IOC category; each value is a list of entries.
+**Corrected 2026-12-18.** The categories are NOT at the top of `data`. VERIFIED from stored production replies of
+another system (VMRay 2026.4.0; field names only, no values copied):
 ```json
 { "result": "ok", "data": {
-  "domains":         [ { "id": 1, "ioc": "c2.example", "verdict": "malicious", "severity": "malicious",
-                          "type": "domain", "classifications": ["C2"], "threat_names": [], "analysis_ids": [9101] } ],
-  "ips":             [ ... ],
-  "urls":            [ ... ],
-  "files":           [ { ..., "ioc": "dropper.exe", "type": "file", "hashes": [ { "sha256_hash": "<sha256>" } ] } ],
-  "email_addresses": [ ... ],
-  "filenames":       [ ... ], "mutexes": [ ... ], "registry": [ ... ], "processes": [ ... ]
+  "iocs": {
+    "urls":    [ { "analysis_ids": [9101], "categories": ["Contacted"], "content_types": ["text/html"],
+                   "countries": [], "country_codes": [], "id": 11, "ioc": true, "ioc_type": "url",
+                   "ip_addresses": ["192.0.2.10"], "methods": ["GET"], "numeric_severity": 4,
+                   "original_urls": ["https://c2.example.test/gate.php"], "parent_files": [], "parent_processes": [],
+                   "parent_processes_ids": [], "parent_processes_names": [], "referrers": ["https://ref.example.test/"],
+                   "severity": "malicious", "sources": ["Web Engine", "PCAP"], "type": "url_artifact",
+                   "url": "https://c2.example.test/gate.php", "user_agents": ["..."], "verdict": "malicious",
+                   "verdict_reason_code": null, "verdict_reason_description": null, "version": 1 } ],
+    "domains": [ ... ], "ips": [ ... ], "files": [ ... ], "emails": [ ... ], ...
+  },
+  "status": "..."
 } }
 ```
-- `data: {}` = no IOCs. Every key is optional.
+- `ioc` is a **boolean flag** (is this artifact an indicator), NOT the value. The value is type-specific: `url`
+  (VERIFIED), `domain`, an IP field, `hashes[0].sha256_hash` for files (these three from the vendor's row model,
+  UNVERIFIED live). The email category is named **`emails`** (not `email_addresses`).
+- Observed vocabulary: `type: "url_artifact"`, `ioc_type: "url"`; `categories`: "Contacted", "Extracted", "Sample",
+  "Attempted To Contact"; `sources`: "Web Engine", "PCAP", "Embedded in File", "Static Engine", "QR Code",
+  "Config Extractor".
+- The OLD assumption (categories at the top of `data`, a string `ioc`) came from client code; it is still read as the
+  legacy shape. This server reads both through ONE reader, `iocCategories()`, and takes the value through
+  `iocValue()` (`src/vmray/api/samples.ts`); a row whose only candidate is the flag is dropped, never shown as "true".
+  The old flat-only read explains live check L14's `iocs: 0` on a finished sample (docs/LIVE-CHECKS.md).
+- `?all_artifacts=true`: assumed to keep the nested shape and add rows with `ioc: false` — UNVERIFIED (L14
+  `raw_iocs_all_artifacts`).
+- `data.iocs: {}` = no IOCs. Every category is optional.
 - IOC entries include **clean** ones (`verdict: "clean"`, `severity: "not_suspicious"`),
   e.g. benign CDNs. Don't present every IOC as malicious; group or filter by verdict.
 

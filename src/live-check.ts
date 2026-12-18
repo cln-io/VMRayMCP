@@ -21,6 +21,8 @@ import type { Caller } from './mcp/auth.js';
 import type { ServerDeps } from './mcp/registry.js';
 import { inProcessRpc } from './selftest.js';
 import { analysisVtisCapability } from './vmray/api/analysis-reads.js';
+import { iocCategories } from './vmray/api/samples.js';
+import { obj } from './vmray/types.js';
 import { listCapabilities } from './vmray/api/paging.js';
 import { setLogSink, type LogSink } from './log.js';
 import { analysisFinished, judgeAnalysisFinal } from './tools/shared/analysis-state.js';
@@ -286,7 +288,8 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
 
   // L14 per-sample reads on a finished sample. 2026.4.0: /vtis and /mitre_attack answered upstream_unavailable while
   // /threat_names worked; both are now read as object-or-array. The raw facts (HTTP status, error kind, data shape,
-  // key names of the object and of its first row) settle the shape on the next run.
+  // key names of the object and of its first row) settle the shape on the next run. /iocs: categories are under
+  // `data.iocs` (verified from stored production data); raw_iocs[_all_artifacts] record names and counts only.
   if (!finishedSub) add('L14', 'skipped', { note: 'no finished submission listed' });
   else {
     const id = finishedSub.sample_id;
@@ -301,6 +304,19 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
       const first = Array.isArray(r.data) ? r.data[0] : (() => { const k = keysOf(r.data).find(x => Array.isArray((r.data as Json)[x])); return k ? (r.data as Json)[k][0] : undefined; })();
       return { status: 200, shape: typeOf(r.data), keys: keysOf(r.data), rows: Array.isArray(r.data) ? r.data.length : undefined, first_row_keys: keysOf(first) };
     };
+    // /iocs: top-level key names of `data`, the reader's shape, per-category counts (with and without all_artifacts)
+    // and the key names of the first URL row: names and counts only, never a value
+    const iocShape = async (q?: Record<string, string>): Promise<Record<string, unknown>> => {
+      const r = await raw(`/rest/sample/${id}/iocs`, q);
+      if ('error' in r) return { error_kind: r.error, status: r.status };
+      const read = iocCategories(r.data);
+      const urls = read.categories.urls ?? [];
+      return {
+        status: 200, shape: typeOf(r.data), keys: keysOf(r.data), reader_shape: read.shape,
+        iocs_keys: keysOf((r.data as Json)?.iocs), counts: Object.fromEntries(Object.entries(read.categories).map(([k, v]) => [k, v.length])),
+        first_url_row_keys: allKeysOf(urls[0]), first_url_ioc_flag: typeOf(obj(urls[0])?.ioc),
+      };
+    };
     const errOf = (r: { json: Json }): Record<string, unknown> => ({ error: r.json.error ?? 'unknown', status: typeof r.json.detail?.status === 'number' ? r.json.detail.status : null });
     const all = [vtis, iocs, mitre, names];
     add('L14', all.every(r => r.ok) ? 'as_built' : 'differs', {
@@ -309,6 +325,8 @@ export async function runLiveCheck(deps: ServerDeps): Promise<LiveItem[]> {
       threat_names_partial: names.ok ? names.json.partial ?? [] : undefined, report: report.ok ? (report.json.available ?? 'ok') : report.json.error,
       vtis_error: vtis.ok ? undefined : errOf(vtis), mitre_error: mitre.ok ? undefined : errOf(mitre),
       raw_vtis: await shapeOf(`/rest/sample/${id}/vtis`), raw_mitre: await shapeOf(`/rest/sample/${id}/mitre_attack`),
+      iocs_reply_shape: iocs.ok ? iocs.json.reply_shape ?? null : undefined,
+      raw_iocs: await iocShape(), raw_iocs_all_artifacts: await iocShape({ all_artifacts: 'true' }),
     });
   }
 
